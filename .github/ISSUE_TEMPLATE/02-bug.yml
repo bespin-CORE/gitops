@@ -1,0 +1,67 @@
+name: 버그 리포트
+description: 의도와 다르게 동작하는 것 
+title: "[버그] "
+labels: ["bug", "gitops"]
+projects: ["bespin-CORE/7"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        서비스가 멈춘 장애라면 이슈보다 팀 채널 보고가 먼저입니다.
+        로그·스크린샷의 계정 ID·ARN·엔드포인트·IP·토큰은 `****`로 가려 주세요.
+  - type: dropdown
+    id: env
+    attributes:
+      label: 발생 환경
+      multiple: true
+      options:
+        - AWS prod
+        - GCP dr
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 심각도
+      options:
+        - 높음 (서비스·배포 불가, 데이터 문제)
+        - 중간 (일부 기능 불가, 우회 가능)
+        - 낮음 (표시·불편)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 현상
+      description: 무엇이 잘못됐는지 한두 줄
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법
+      value: |
+        1. 
+        2. 
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과 / 실제 결과
+      value: |
+        - 기대: 
+        - 실제: 
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그·오류 메시지
+      description: 자동으로 코드 블록이 됩니다. 민감 값은 가려 주세요.
+      render: shell
+  - type: textarea
+    id: since
+    attributes:
+      label: 언제부터 / 최근 변경
+      description: 처음 본 시각, 직전에 머지·apply·배포된 PR이 있으면 번호
