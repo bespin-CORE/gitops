@@ -1,0 +1,47 @@
+# ---------------------------------------------------------------
+# gitops .gitignore
+# 평문 시크릿·로컬 빌드 결과·개인 설정이 커밋되지 않게 막습니다.
+# 시크릿 값은 AWS Secrets Manager / GCP Secret Manager → ESO로만 주입 (AGENTS.md A7)
+# ---------------------------------------------------------------
+
+# 평문 시크릿·접속 정보 (절대 커밋 금지)
+*.secret.yaml
+*.secret.yml
+secret-*.yaml
+*-secret.local.yaml
+*.env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+kubeconfig
+*.kubeconfig
+.kube/
+
+# kustomize / helm 로컬 결과물
+/out/
+/build/
+/rendered/
+*.rendered.yaml
+**/charts/
+*.tgz
+Chart.lock
+
+# 로컬 도구 캐시
+.cache/
+.argocd/
+
+# 에디터·OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 로그
+*.log
