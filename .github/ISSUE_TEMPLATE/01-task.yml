@@ -1,0 +1,61 @@
+name: 작업 요청
+description: 새 기능·변경·설정 작업
+title: "[작업] "
+labels: ["gitops"]
+projects: ["bespin-CORE/7"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        public 레포입니다. 계정 ID·ARN·엔드포인트·IP·키·Notion URL은 적지 않습니다.
+        2일이 넘는 작업은 나눠서 올려 주세요.
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역
+      options:
+        - 매니페스트
+        - Argo CD
+        - 오버레이(env)
+        - 시크릿 연동
+        - 문서
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: 배경·목적
+      description: 왜 필요한지, 안 하면 무엇이 문제인지 1~3줄
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: 할 일
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: dod
+    attributes:
+      label: 완료 조건 (DoD)
+      description: 누가 봐도 끝났는지 판단할 수 있게 씁니다.
+      placeholder: "예: kustomize build | kubeconform 통과, Argo CD Synced·Healthy"
+    validations:
+      required: true
+  - type: textarea
+    id: out
+    attributes:
+      label: 하지 않는 것 (범위 밖)
+      description: 이번 이슈에서 다루지 않는 것. 없으면 비워 둡니다.
+  - type: textarea
+    id: refs
+    attributes:
+      label: 참조
+      description: 관련 이슈(#번호), Notion 페이지 제목이나 결정 번호(예 Q41)
+  - type: markdown
+    attributes:
+      value: |
+        만든 뒤 오른쪽에서 **Assignee**, **라벨**, 프로젝트의 **Part · Iteration · Estimate**를 채워 주세요.
