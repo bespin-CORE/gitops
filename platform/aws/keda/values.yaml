@@ -11,13 +11,6 @@ operator:
       operator: Equal
       value: system
       effect: NoSchedule
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
 
 nodeSelector:
   node-role: system
@@ -37,13 +30,6 @@ metricsServer:
       operator: Equal
       value: system
       effect: NoSchedule
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
 
 webhooks:
   replicaCount: 1
@@ -54,7 +40,24 @@ webhooks:
       operator: Equal
       value: system
       effect: NoSchedule
-  resources:
+
+# kedacore/keda 차트는 최상위 resources.<컴포넌트> 맵을 참조함
+resources:
+  operator:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  metricServer:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  webhooks:
     requests:
       cpu: 50m
       memory: 64Mi

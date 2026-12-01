@@ -30,10 +30,9 @@ prometheusOperator:
       memory: 256Mi
 
 prometheus:
+  # Prometheus 3에서는 enableFeatures: [agent]가 무시되므로 차트 agentMode 사용 (PrometheusAgent CRD 생성)
+  agentMode: true
   prometheusSpec:
-    enableFeatures:
-      - agent
-    retention: ""
     nodeSelector:
       node-role: system
     tolerations:

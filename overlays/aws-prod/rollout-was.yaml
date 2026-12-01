@@ -31,6 +31,17 @@ spec:
         - analysis:
             templates:
               - templateName: vetcore-was-5xx-check
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
         - setWeight: 50
         - pause:
             duration: 2m
+        - analysis:
+            templates:
+              - templateName: vetcore-was-5xx-check
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest

@@ -13,6 +13,9 @@ spec:
   selector:
     matchLabels:
       app: vetcore-was
+  # 카나리 AnalysisTemplate에서 리비전(Stable vs Canary)별 5xx 비율을 분리 집계하기 위해 라벨 보존
+  podTargetLabels:
+    - rollouts-pod-template-hash
   podMetricsEndpoints:
     - port: management
       path: /actuator/prometheus

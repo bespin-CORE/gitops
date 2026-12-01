@@ -37,3 +37,6 @@ patches:
       - op: replace
         path: /spec/replicas
         value: 0
+      # base/was/deployment.yaml envFrom[3] (vetcore-redis) 참조 제거
+      - op: remove
+        path: /spec/template/spec/containers/0/envFrom/3

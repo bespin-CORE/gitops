@@ -22,8 +22,12 @@
    * **시스템 노드 Taint (`node-role=system:NoSchedule`)**: 플랫폼 Helm 차트(`Argo CD`, `LBC`, `Karpenter`, `KEDA`, `ESO`, `Argo Rollouts`, `VictoriaMetrics`, `Prometheus Agent`, `Grafana`, `mysqld-exporter`, `aws-for-fluent-bit`) 배치 기준은 [`platform/aws/README.md`](platform/aws/README.md)를 따릅니다.
    * **External Secrets Operator (ESO)**: `external-secrets.io/v1` CRD 지원 버전(v0.17+) 설치 및 [`platform/aws/eso/clustersecretstore.yaml`](platform/aws/eso/clustersecretstore.yaml)(`ClusterSecretStore`) 적용, ESO 컨트롤러 ServiceAccount에 Pod Identity + Secrets Manager 읽기 IAM 정책 연결
    * **VictoriaMetrics · Prometheus Agent · Grafana**: [`platform/aws/victoria-metrics/storageclass-gp3.yaml`](platform/aws/victoria-metrics/storageclass-gp3.yaml) 적용(`ebs-csi` 애드온 필수). ⑤ 파트와 Helm 차트·릴리스 확정 후 `<VICTORIA_METRICS_SERVICE_NAME>`, `<VICTORIA_METRICS_URL>`, `<PROMETHEUS_AGENT_RELEASE>`, `<GRAFANA_SERVICE_ACCOUNT>` 자리표시자를 치환해 `PodMonitor` · KEDA/Rollouts PromQL 주소 · `monitoring` Pod Identity SA를 일치시켜야 합니다.
-4. **구문 및 CRD 검증** (관리 EC2 또는 CI):
+4. **구문 및 CRD 검증** (관리 EC2 또는 CI, `gcp-prod`는 DR 파트 진행 시 추후 조정 가능):
    ```bash
-   kustomize build overlays/aws-prod
-   kustomize build overlays/gcp-prod
+   kustomize build overlays/aws-prod | kubeconform -strict -summary \
+     -schema-location default \
+     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+   kustomize build overlays/gcp-prod | kubeconform -strict -summary \
+     -schema-location default \
+     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
    ```
