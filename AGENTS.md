@@ -74,10 +74,11 @@ defaultTags:
 
 ## A6. 배포 및 승인 거버넌스 규칙 (Ruleset)
 
-- 모든 배포는 `gitops` 레포지토리의 Git 커밋과 Argo CD를 통해서만 수행하며, `kubectl apply/edit` 직접 수정은 금지합니다.
-- 이미지 태그는 `latest`를 금지하며 Git 커밋 SHA 7자리 불변 태그 + Digest 고정을 사용합니다.
-- **이미지 태그 운영 승격(Promotion) 경로**:
-  - `app` CI(`main` 머지)가 ECR 및 Artifact Registry에 동일 SHA 7자리 이미지를 푸시한 뒤 **`overlays/aws-prod`·`overlays/gcp-prod` 이미지 태그 갱신 PR을 자동 생성**하며, **사람 1명 승인** 후 양쪽에 동일 SHA 불변 태그를 반영합니다(DR 전환 시 GKE 구버전 기동 방지).
+- 모든 배포는 `gitops` 레포지토리의 Git 커밋과 Argo CD를 통해서만 수행하며, 앱 워크로드에 대한 `kubectl apply/edit` 직접 수정은 금지합니다.
+- 이미지 태그는 `latest`를 금지하며 SHA 7자리 불변 태그(+ Digest 고정 권장)를 사용합니다.
+- **Public 레포 예외 및 이미지 승격(Promotion) 경로**:
+  - 공개 레포에 계정 ID(`<AWS_ACCOUNT_ID>`)·프로젝트 ID(`<GCP_PROJECT_ID>`)를 노출하지 않기 위해, Git(`overlays/{aws-prod,gcp-prod}/kustomization.yaml`)에는 자리표시자를 유지하고 **Argo CD Application 등록·이미지 승격 시 클러스터 내부에만 `kubectl -n argocd patch application`(또는 `argocd app set --kustomize-image`)으로 실제 레지스트리 URI와 SHA 7자리 불변 태그(+ Digest)를 런타임 주입**합니다(`README.md` 및 `argocd/{eks,gke}/vetcore-{aws,gcp}-prod.yaml` 절차 따름).
+  - 단, `app` CI(`main` 머지) 이후 승격 시에는 **AWS(`vetcore-aws-prod`)와 GCP(`vetcore-gcp-prod`) 양쪽에 동일한 SHA 7자리 불변 태그를 반영**하고 **사람 1명 승인**(또는 운영자 확인)을 거쳐 DR 전환 시 GKE 구버전 기동을 방지합니다. (비공개 레포 전환 시에는 `overlays/*/kustomization.yaml` PR 자동 생성 방식으로 전환 가능)
 - **승인 기준 (1인 승인 현실화)**:
   - CODEOWNERS 파일은 별도로 운영하지 않으며, PR 작성자가 해당 파트 부담당을 리뷰어로 직접 지정합니다.
   - `gitops` 일반 매니페스트 및 이미지 태그 업데이트: **1명 승인**.
@@ -91,7 +92,7 @@ defaultTags:
 - **시크릿 주입 (External Secrets Operator)**:
   - AWS·GCP Secrets Manager에서 ESO로 K8s Secret(`vetcore-db-app`, `vetcore-mail`, AWS 전용 `vetcore-redis`·`vetcore-db-exporter`·`vetcore-grafana-admin`)을 생성합니다.
   - 키 이름: AWS `vetcore/prod/{db/app,mail,redis,db/exporter,grafana}`, GCP `vetcore-prod-{db-app,mail}` (상세 키는 `CONFIG_AND_SECRET_SPEC.md` 참조).
-  - **AWS `ClusterSecretStore` 공유**: AWS는 `platform/aws/eso/clustersecretstore.yaml` 1개(ESO Pod Identity)를 `vetcore-prod`·`monitoring` 등 모든 네임스페이스가 공유하고, GKE는 `vetcore-prod` 네임스페이스의 `SecretStore`(Workload Identity)를 사용합니다.
+  - **AWS `ClusterSecretStore` 공유**: AWS는 `platform/aws/eso/clustersecretstore.yaml` 1개(ESO Pod Identity)를 사용하되 `spec.conditions`로 `vetcore-prod`·`monitoring` 네임스페이스만 허용하며, GKE는 `vetcore-prod` 네임스페이스의 `SecretStore`(Workload Identity)를 사용합니다.
   - **`mysqld_exporter` 최소 권한 원칙**: 앱 쓰기 계정(`vetcore_app`) 재사용을 금지하고 읽기 전용 계정(`PROCESS`, `REPLICATION CLIENT`, `SELECT ON performance_schema.*`)을 `vetcore-db-exporter`로 분리 주입합니다. (GCP 모니터링은 `Cloud Monitoring`을 단독 사용하므로 GKE에는 `mysqld_exporter`·`Prometheus`·`Grafana`를 배포하지 않습니다.)
 - **포트 격리 및 외부 라우팅 제한**:
   - **Internal ALB + CloudFront VPC Origins 단일 진입 및 포트 격리**: AWS ALB는 프라이빗 서브넷 전용 내부 로드밸런서(`scheme: internal`)로 배치되어 외부 인터넷에서 직접 접근할 수 없으며, 오직 CloudFront VPC Origins를 통해서만 연결됩니다(비밀 헤더 검증 불필요).
@@ -111,7 +112,7 @@ defaultTags:
   - **CloudFront 무결성 규칙**: `/dr-health` 전용 Cache Behavior에 `Managed-CachingDisabled`를 필수 적용하며, `500/502/503/504 ➔ 503` S3 점검 페이지는 허용하되 `5xx ➔ 2xx` 변환 Custom Error Response는 전면 금지합니다.
   - **Secondary (GCP LB)**: **헬스체크를 절대 걸지 않습니다** (공지 페이지 오판 회귀 방지).
 - **승인 후 수동 전환 절차**:
-  - 지휘(①)가 DR 전환 선언 시 `AWS WAS 0(GitOps) ➔ RDS SG 차단 ➔ DMS 지연 0 확인 ➔ Cloud SQL 승격` 순으로 쓰기를 차단한 뒤, 실행(④)이 `overlays/gcp-prod` `replicas 0 ➔ 2` PR 생성 ➔ 지휘(①) 승인·머지로 GKE 기동 ➔ GCP LB 백엔드를 GKE NEG로 전환 ➔ 지휘(①)가 전환용 헬스체크 반전(`invert_healthcheck`)으로 트래픽을 전환합니다.
+  - 지휘(①)가 DR 전환 선언 시 **RDS SG 인바운드 차단**을 주 차단선으로 먼저 적용해 쓰기를 원천 차단합니다(EKS가 살아 있어 AWS WAS 파드까지 내려야 하는 경우에는 `overlays/aws-prod/scaledobject-was.yaml`에 `autoscaling.keda.sh/paused-replicas: "0"`을 적용해 KEDA와 `Rollout`을 0으로 중지). 이후 `DMS 지연 0 확인 ➔ Cloud SQL 승격` 순으로 진행한 뒤, 실행(④)이 `overlays/gcp-prod` `replicas 0 ➔ 2` PR 생성 ➔ 지휘(①) 승인·머지로 GKE 기동 ➔ GCP LB 백엔드를 GKE NEG로 전환 ➔ 지휘(①)가 전환용 헬스체크 반전(`invert_healthcheck`)으로 트래픽을 전환합니다.
 
 ## A9. 비용 규칙 (FinOps)
 
