@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: vetcore-was-5xx-check
+  namespace: vetcore-prod
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: http-5xx-rate
+      interval: 30s
+      count: 3
+      # Prometheus 미수집(빈 결과) 또는 카나리 트래픽 0건(> 0 필터 미충족) 시 통과하지 않음, 5xx 시계열만 없을 때는 0으로 간주
+      successCondition: result[0] < 0.05
+      failureLimit: 1
+      provider:
+        prometheus:
+          # VictoriaMetrics PromQL API 서비스 주소 (monitoring 네임스페이스)
+          address: <VICTORIA_METRICS_URL>
+          query: |
+            (
+              sum(rate(http_server_requests_seconds_count{namespace="vetcore-prod",rollouts_pod_template_hash="{{ args.canary-hash }}",status=~"5.."}[1m]))
+              or vector(0)
+            )
+            /
+            (sum(rate(http_server_requests_seconds_count{namespace="vetcore-prod",rollouts_pod_template_hash="{{ args.canary-hash }}"}[1m])) > 0)

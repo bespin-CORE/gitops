@@ -1,0 +1,42 @@
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: vetcore-app
+spec:
+  amiFamily: AL2023
+  # @latest 사용 금지(업그레이드 중 의도치 않은 AMI 드리프트 방지): EKS 1.35 검증 버전 고정 후 패치 시 PR로 갱신
+  amiSelectorTerms:
+    - alias: al2023@v20261119
+  # Terraform 표준 생성 이름과 일치 (vetcore-aws-prod-sec-app-iam-karpenter-node)
+  role: vetcore-aws-prod-sec-app-iam-karpenter-node
+  # 주의: 서브넷 및 클러스터/노드 보안그룹에 karpenter.sh/discovery=vetcore-aws-prod-pri-app-eks 태그 사전 부여 필요
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: vetcore-aws-prod-pri-app-eks
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: vetcore-aws-prod-pri-app-eks
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 40Gi
+        volumeType: gp3
+        encrypted: true
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 2
+    httpTokens: required
+  tags:
+    Name: vetcore-aws-prod-pri-app-ec2-app
+    project: vetcore
+    env: prod
+    cloud: aws
+    dr_role: primary
+    team: devops
+    owner: platform-team
+    cost_center: cc-vetcore-01
+    managed_by: argocd
+    tier: app
+    lifecycle: permanent
+    part: k8s

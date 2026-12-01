@@ -1,0 +1,13 @@
+# VictoriaMetrics 영구 스토리지용 gp3 StorageClass (Terraform ebs-csi 애드온 연동)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  labels:
+    app.kubernetes.io/part-of: vetcore
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+parameters:
+  type: gp3
+  encrypted: "true"

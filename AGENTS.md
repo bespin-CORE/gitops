@@ -33,19 +33,19 @@ AI 도구(Claude Code, Codex, Cursor, Copilot 등)가 읽는 gitops 레포지토
   - Argo CD Application: `vetcore-aws-prod` (운영 네임스페이스), `vetcore-gcp-prod` (GCP DR)
 - **내부(Internal) ALB Ingress 명명 및 어노테이션 규격**: LBC가 Ingress 어노테이션을 감시하여 프라이빗 서브넷 전용 내부 ALB 1대(`aws-prod`)를 프로비저닝하므로, 공개 레포 보안 원칙(계정 ID가 포함된 `certificate-arn` 및 SG ID 노출 금지)에 따라 `security-groups`에는 SG `Name`을 지정하고 ACM 인증서는 `spec.tls.hosts` 자동 탐색으로 연결합니다 (`security-groups` 지정 시 `manage-backend-security-group-rules` 필수 포함, `spec.rules`는 `host` 없이 유지):
   ```yaml
-  metadata:
-    annotations:
-      alb.ingress.kubernetes.io/load-balancer-name: vetcore-aws-prod-pri-web-alb
-      alb.ingress.kubernetes.io/group.name: vetcore
-      alb.ingress.kubernetes.io/scheme: internal
-      alb.ingress.kubernetes.io/security-groups: vetcore-aws-prod-pub-web-sg-alb
-      alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
-      alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
-  spec:
-    tls:
-      - hosts:
-          - bespin-core.cloud
-          - health-aws.bespin-core.cloud
+metadata:
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: vetcore-aws-prod-pri-web-alb
+    alb.ingress.kubernetes.io/group.name: vetcore
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/security-groups: vetcore-aws-prod-pri-web-sg-alb
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+spec:
+  tls:
+    - hosts:
+        - bespin-core.cloud
+        - health-aws.bespin-core.cloud
   ```
 
 ## A3. 인프라 규칙 – 태그/라벨
@@ -53,18 +53,18 @@ AI 도구(Claude Code, Codex, Cursor, Copilot 등)가 읽는 gitops 레포지토
 - GCP 라벨 제약 및 OpsNow 비용 관제 호환을 위해 **모든 태그/라벨 키는 소문자 snake_case로 통일**합니다 (라벨 값은 하이픈 및 소문자 허용, AWS `Name` 태그 제외).
 - **LBC 프로비저닝 리소스 태깅**: LBC가 생성하는 ALB 및 TargetGroup에 필수 11대 태그가 누락되지 않도록 Helm values의 `defaultTags`에 11대 태그 전체를 명시합니다:
   ```yaml
-  defaultTags:
-    project: vetcore
-    env: prod
-    cloud: aws
-    dr_role: primary
-    team: devops
-    owner: platform-team
-    cost_center: cc-vetcore-01
-    managed_by: argocd
-    tier: web
-    lifecycle: permanent
-    part: k8s
+defaultTags:
+  project: vetcore
+  env: prod
+  cloud: aws
+  dr_role: primary
+  team: devops
+  owner: platform-team
+  cost_center: cc-vetcore-01
+  managed_by: argocd
+  tier: web
+  lifecycle: permanent
+  part: k8s
   ```
 
 ## A4-A5. 인프라 IaC 규칙 (참조 안내)
@@ -74,10 +74,11 @@ AI 도구(Claude Code, Codex, Cursor, Copilot 등)가 읽는 gitops 레포지토
 
 ## A6. 배포 및 승인 거버넌스 규칙 (Ruleset)
 
-- 모든 배포는 `gitops` 레포지토리의 Git 커밋과 Argo CD를 통해서만 수행하며, `kubectl apply/edit` 직접 수정은 금지합니다.
-- 이미지 태그는 `latest`를 금지하며 Git 커밋 SHA 7자리 불변 태그 + Digest 고정을 사용합니다.
-- **이미지 태그 운영 승격(Promotion) 경로**:
-  - `app` CI(`main` 머지)가 ECR 및 Artifact Registry에 동일 SHA 7자리 이미지를 푸시한 뒤 **`overlays/aws-prod`·`overlays/gcp-prod` 이미지 태그 갱신 PR을 자동 생성**하며, **사람 1명 승인** 후 양쪽에 동일 SHA 불변 태그를 반영합니다(DR 전환 시 GKE 구버전 기동 방지).
+- 모든 배포는 `gitops` 레포지토리의 Git 커밋과 Argo CD를 통해서만 수행하며, 앱 워크로드에 대한 `kubectl apply/edit` 직접 수정은 금지합니다.
+- 이미지 태그는 `latest`를 금지하며 SHA 7자리 불변 태그(+ Digest 고정 권장)를 사용합니다.
+- **Public 레포 예외 및 이미지 승격(Promotion) 경로**:
+  - 공개 레포에 계정 ID(`<AWS_ACCOUNT_ID>`)·프로젝트 ID(`<GCP_PROJECT_ID>`)를 노출하지 않기 위해, Git(`overlays/{aws-prod,gcp-prod}/kustomization.yaml`)에는 자리표시자를 유지하고 **Argo CD Application 등록·이미지 승격 시 클러스터 내부에만 `kubectl -n argocd patch application`(또는 `argocd app set --kustomize-image`)으로 실제 레지스트리 URI와 SHA 7자리 불변 태그(+ Digest)를 런타임 주입**합니다(`README.md` 및 `argocd/{eks,gke}/vetcore-{aws,gcp}-prod.yaml` 절차 따름).
+  - 단, `app` CI(`main` 머지) 이후 승격 시에는 **AWS(`vetcore-aws-prod`)와 GCP(`vetcore-gcp-prod`) 양쪽에 동일한 SHA 7자리 불변 태그를 반영**하고 **사람 1명 승인**(또는 운영자 확인)을 거쳐 DR 전환 시 GKE 구버전 기동을 방지합니다. (비공개 레포 전환 시에는 `overlays/*/kustomization.yaml` PR 자동 생성 방식으로 전환 가능)
 - **승인 기준 (1인 승인 현실화)**:
   - CODEOWNERS 파일은 별도로 운영하지 않으며, PR 작성자가 해당 파트 부담당을 리뷰어로 직접 지정합니다.
   - `gitops` 일반 매니페스트 및 이미지 태그 업데이트: **1명 승인**.
@@ -91,7 +92,7 @@ AI 도구(Claude Code, Codex, Cursor, Copilot 등)가 읽는 gitops 레포지토
 - **시크릿 주입 (External Secrets Operator)**:
   - AWS·GCP Secrets Manager에서 ESO로 K8s Secret(`vetcore-db-app`, `vetcore-mail`, AWS 전용 `vetcore-redis`·`vetcore-db-exporter`·`vetcore-grafana-admin`)을 생성합니다.
   - 키 이름: AWS `vetcore/prod/{db/app,mail,redis,db/exporter,grafana}`, GCP `vetcore-prod-{db-app,mail}` (상세 키는 `CONFIG_AND_SECRET_SPEC.md` 참조).
-  - **AWS `ClusterSecretStore` 공유**: AWS는 `platform/aws/eso/clustersecretstore.yaml` 1개(ESO Pod Identity)를 `vetcore-prod`·`monitoring` 등 모든 네임스페이스가 공유하고, GKE는 `vetcore-prod` 네임스페이스의 `SecretStore`(Workload Identity)를 사용합니다.
+  - **AWS `ClusterSecretStore` 공유**: AWS는 `platform/aws/eso/clustersecretstore.yaml` 1개(ESO Pod Identity)를 사용하되 `spec.conditions`로 `vetcore-prod`·`monitoring` 네임스페이스만 허용하며, GKE는 `vetcore-prod` 네임스페이스의 `SecretStore`(Workload Identity)를 사용합니다.
   - **`mysqld_exporter` 최소 권한 원칙**: 앱 쓰기 계정(`vetcore_app`) 재사용을 금지하고 읽기 전용 계정(`PROCESS`, `REPLICATION CLIENT`, `SELECT ON performance_schema.*`)을 `vetcore-db-exporter`로 분리 주입합니다. (GCP 모니터링은 `Cloud Monitoring`을 단독 사용하므로 GKE에는 `mysqld_exporter`·`Prometheus`·`Grafana`를 배포하지 않습니다.)
 - **포트 격리 및 외부 라우팅 제한**:
   - **Internal ALB + CloudFront VPC Origins 단일 진입 및 포트 격리**: AWS ALB는 프라이빗 서브넷 전용 내부 로드밸런서(`scheme: internal`)로 배치되어 외부 인터넷에서 직접 접근할 수 없으며, 오직 CloudFront VPC Origins를 통해서만 연결됩니다(비밀 헤더 검증 불필요).
@@ -111,7 +112,7 @@ AI 도구(Claude Code, Codex, Cursor, Copilot 등)가 읽는 gitops 레포지토
   - **CloudFront 무결성 규칙**: `/dr-health` 전용 Cache Behavior에 `Managed-CachingDisabled`를 필수 적용하며, `500/502/503/504 ➔ 503` S3 점검 페이지는 허용하되 `5xx ➔ 2xx` 변환 Custom Error Response는 전면 금지합니다.
   - **Secondary (GCP LB)**: **헬스체크를 절대 걸지 않습니다** (공지 페이지 오판 회귀 방지).
 - **승인 후 수동 전환 절차**:
-  - 지휘(①)가 DR 전환 선언 시 `AWS WAS 0(GitOps) ➔ RDS SG 차단 ➔ DMS 지연 0 확인 ➔ Cloud SQL 승격` 순으로 쓰기를 차단한 뒤, 실행(④)이 `overlays/gcp-prod` `replicas 0 ➔ 2` PR 생성 ➔ 지휘(①) 승인·머지로 GKE 기동 ➔ GCP LB 백엔드를 GKE NEG로 전환 ➔ 지휘(①)가 전환용 헬스체크 반전(`invert_healthcheck`)으로 트래픽을 전환합니다.
+  - 지휘(①)가 DR 전환 선언 시 **RDS SG 인바운드 차단**을 주 차단선으로 먼저 적용해 쓰기를 원천 차단합니다(EKS가 살아 있어 AWS WAS 파드까지 내려야 하는 경우에는 `overlays/aws-prod/scaledobject-was.yaml`에 `autoscaling.keda.sh/paused-replicas: "0"`을 적용해 KEDA와 `Rollout`을 0으로 중지). 이후 `DMS 지연 0 확인 ➔ Cloud SQL 승격` 순으로 진행한 뒤, 실행(④)이 `overlays/gcp-prod` `replicas 0 ➔ 2` PR 생성 ➔ 지휘(①) 승인·머지로 GKE 기동 ➔ GCP LB 백엔드를 GKE NEG로 전환 ➔ 지휘(①)가 전환용 헬스체크 반전(`invert_healthcheck`)으로 트래픽을 전환합니다.
 
 ## A9. 비용 규칙 (FinOps)
 
@@ -231,19 +232,19 @@ bespin-CORE/gitops/
   - **`base/` 배치 금지**: `platform/gcp`에 KEDA CRD가 없으므로 `base/` 배치 시 GKE Argo CD가 Sync Failed로 실패하고 평시 `replicas: 0` 원칙이 깨집니다. `overlays/aws-prod/` 전용으로 격리합니다.
   - **Argo CD Diff 충돌 및 Replicas 덮어쓰기 방어**: AWS EKS 환경에서 HPA/KEDA의 동적 스케일링으로 변경된 `spec.replicas`를 Argo CD가 Git의 기본값으로 강제 롤백하지 않도록 `argocd/eks/vetcore-aws-prod.yaml`에 `RespectIgnoreDifferences=true`와 `ignoreDifferences`(`/spec/replicas` 대상 `Deployment`, `Rollout`)를 함께 적용하며, `overlays/aws-prod/kustomization.yaml`에서 참조용 `Deployment/vetcore-was`는 `replicas: 0`으로 고정해 `Rollout/vetcore-was`와 중복 기동되지 않게 합니다.
     ```yaml
-    spec:
-      syncPolicy:
-        syncOptions:
-          - RespectIgnoreDifferences=true
-      ignoreDifferences:
-        - group: apps
-          kind: Deployment
-          jsonPointers:
-            - /spec/replicas
-        - group: argoproj.io
-          kind: Rollout
-          jsonPointers:
-            - /spec/replicas
+spec:
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+    - group: argoproj.io
+      kind: Rollout
+      jsonPointers:
+        - /spec/replicas
     ```
   - **WAS 파드 비율 기반 Canary 배포 규격 (`WEB Rolling + WAS Canary`)**: `ALB ➔ WEB(Nginx:80) ➔ WAS(8080)` 2-Tier 및 포트 격리 원칙을 유지하기 위해, `WEB`은 `Deployment` Rolling Update를 유지하고 `overlays/aws-prod`의 `WAS`만 `Argo Rollouts`(파드 비율 기반 `setWeight` + `VictoriaMetrics` `:8081` `5xx` `analysistemplate-was.yaml` 자동 롤백)를 적용합니다. `Nginx`가 호출하는 `vetcore-was` Service(`selector: app=vetcore-was`)는 `Rollout`의 `stableService`로 지정하지 않아야 구·신버전 파드에 비율대로 트래픽이 분산되며, 단독 검증용 `vetcore-was-canary`만 `canaryService`로 연결합니다. `base/was/deployment.yaml`은 GKE 동기화 보호를 위해 수정하지 않으며, `scaledobject-was.yaml`의 `scaleTargetRef`는 `argoproj.io/v1alpha1` `kind: Rollout`으로 지정합니다. 피크 최대치 긴급 배포에 대비해 RDS(`db.m6i.large`, 파드당 HikariCP `10`, 최대 13파드 = 130커넥션)·`NodePool.limits`에 여유 버퍼를 둡니다(`maxSurge: "25%"`).
   - **KEDA 반응형 스케일링 & Karpenter 가드레일 연계**: `overlays/aws-prod`의 `ScaledObject`는 고정 `Cron`(매월 1일 예시 스케줄)을 두지 않고 `CPU`(WAS)와 `VictoriaMetrics` Nginx 요청 수(WEB) 반응형 트리거를 사용하며(사전 예열이 필요할 때만 실제 오픈 일정에 맞춰 일시 추가), `stabilizationWindowSeconds`와 `maxReplicaCount`(단일 RDS `max_connections`·vCPU 역산 상한)를 명시합니다. `platform/aws`의 Karpenter `NodePool`은 `m6i` 주력(최소 `8 GiB` RAM, `t3`·`4 GiB` 제외), `spec.limits`, 기본 `disruption.budgets` `nodes: "10%"`, `consolidateAfter: 3m` 및 `EC2NodeClass` IMDSv2 강제·AMI 버전 별칭 고정을 함께 적용합니다.

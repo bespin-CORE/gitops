@@ -1,0 +1,37 @@
+# GCP GKE External Secrets Operator (ESO) Helm values (external-secrets)
+# Chart: external-secrets/external-secrets (v0.17+ — external-secrets.io/v1 지원)
+# 인증: GKE Workload Identity (modules/gcp/iam vetcore-prod-eso GSA 바인딩)
+
+installCRDs: true
+
+serviceAccount:
+  create: true
+  name: external-secrets
+  annotations:
+    iam.gke.io/gcp-service-account: vetcore-prod-eso@<GCP_PROJECT_ID>.iam.gserviceaccount.com
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+certController:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

@@ -1,0 +1,34 @@
+# Karpenter Controller Helm values (kube-system)
+# Chart: oci://public.ecr.aws/karpenter/karpenter
+# 인증: EKS Pod Identity (kube-system/karpenter -> vetcore-aws-prod-sec-app-iam-karpenter)
+# 선행 조건:
+#   - Private Only EKS에서도 관리 EC2 등 내부에서 차트/이미지 접근 또는 EKS API 엔드포인트 해석 가능해야 함
+#   - 앱 서브넷 및 보안그룹 태그: karpenter.sh/discovery=vetcore-aws-prod-pri-app-eks
+
+replicas: 2
+
+serviceAccount:
+  create: true
+  name: karpenter
+
+settings:
+  clusterName: vetcore-aws-prod-pri-app-eks
+  interruptionQueue: vetcore-aws-prod-pri-app-sqs-karpenter
+
+nodeSelector:
+  node-role: system
+
+tolerations:
+  - key: node-role
+    operator: Equal
+    value: system
+    effect: NoSchedule
+
+controller:
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi

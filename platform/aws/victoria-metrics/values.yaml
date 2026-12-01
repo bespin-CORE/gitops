@@ -1,0 +1,34 @@
+# VictoriaMetrics Single Server Helm values (monitoring)
+# Chart: vm/victoria-metrics-single (https://victoriametrics.github.io/helm-charts)
+# 설치 예시:
+#   helm upgrade --install victoria-metrics vm/victoria-metrics-single \
+#     -n monitoring --create-namespace -f platform/aws/victoria-metrics/values.yaml
+# 참고:
+# - fullnameOverride(<VICTORIA_METRICS_SERVICE_NAME>)로 서비스 DNS(예: http://victoria-metrics.monitoring.svc.cluster.local:8428) 고정
+# - KEDA(scaledobject-web.yaml) 및 Argo Rollouts(analysistemplate-was.yaml)의 <VICTORIA_METRICS_URL>과 일치시켜야 함
+
+server:
+  fullnameOverride: <VICTORIA_METRICS_SERVICE_NAME>
+  retentionPeriod: "7d"
+
+  nodeSelector:
+    node-role: system
+
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
+
+  persistentVolume:
+    enabled: true
+    storageClassName: gp3
+    size: 10Gi
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi

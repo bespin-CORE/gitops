@@ -1,0 +1,46 @@
+# DR 페일백(Cloud SQL -> GCS 덤프 버킷) 1회 백업용 CronJob (평시 suspend: true 고정)
+# 실행 방법: AWS 복귀 직전 런북 절차에 따라 수동으로 kubectl create job --from=cronjob/vetcore-db-failback-dump 실행
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vetcore-db-failback-dump
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-db-failback-dump
+    app.kubernetes.io/part-of: vetcore
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vetcore-db-failback-dump
+            app.kubernetes.io/part-of: vetcore
+        spec:
+          serviceAccountName: vetcore-db-backup
+          restartPolicy: OnFailure
+          containers:
+            - name: failback-dump
+              image: google/cloud-sdk:slim
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -euo pipefail
+                  echo "Failback dump placeholder: dump Cloud SQL MySQL and upload to GCS failback dump bucket."
+              envFrom:
+                - secretRef:
+                    name: vetcore-db-app
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "256Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "512Mi"

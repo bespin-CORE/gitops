@@ -1,20 +1,33 @@
-# gitops
+# VetCore GitOps 매니페스트 (`petclinic/gitops`)
 
-VetCore 쿠버네티스 매니페스트 (Kustomize + Argo CD). 규칙과 디렉터리 기준은 `AGENTS.md`(B2), 설정·시크릿 키는 `CONFIG_AND_SECRET_SPEC.md`.
+실제 AWS 라이브 조회 결과(`vetcore-aws-prod-pri-web-sg-alb`, `vetcore-aws-prod-pri-app-eks`, `vetcore/prod/db/app`)와 팀 확정 기준(`WEB Rolling + WAS 파드 비율 Canary(workloadRef)`, `KEDA CPU/Prometheus 반응형`, `Karpenter m6i 8 GiB+`, `GCP Pilot Light`)을 반영해 구성한 매니페스트입니다.
 
-```
-base/            EKS·GKE 공통 (namespace, web/, was/)
-overlays/
-  aws-prod/      EKS vetcore-prod (Ingress HTTPS, KEDA, Rollout, PDB, PodMonitor, NetworkPolicy, ESO, 복귀 복원 CronJob)
-  gcp-prod/      GKE vetcore-prod (replicas 0, Redis 제거, NEG, ESO, 복귀 덤프 CronJob, 주 1회 Pilot Light 점검)
-platform/
-  aws/           argocd, lbc, eso, karpenter, keda, argo-rollouts, victoria-metrics, prometheus-agent, grafana, fluent-bit, mysqld-exporter
-  gcp/           argocd, eso
-argocd/
-  eks/           root(app-of-apps) → platform-aws → vetcore-aws-prod
-  gke/           root(app-of-apps) → platform-gcp → vetcore-gcp-prod
-```
-
-각 폴더는 `.gitkeep`만 있는 상태입니다. 파일 목록과 역할은 `AGENTS.md` B2 트리를 따르며, 담당자가 자기 폴더에 **실제로 동작하는 YAML**을 PR로 추가합니다 (주석만 있는 YAML은 `kustomize build`·Argo CD 동기화를 깨뜨리므로 커밋하지 않음).
-
-클러스터 기본 애드온(vpc-cni, kube-proxy, coredns, eks-pod-identity-agent, metrics-server, ebs-csi)은 infra `modules/aws/eks`에서 관리한다.
+## 적용 전 확인 및 채워야 할 항목
+1. **`app` 이미지 빌드 반영 (`port 8081` · `/dr-health`)**: `base/was/deployment.yaml`의 `8081` 프로브와 `overlays/aws-prod/podmonitor-was.yaml`은 `app`에 반영된 `management.server.port=8081`·`readinessState,db`·`/dr-health`가 포함된 이미지 기준으로 동작합니다.
+2. **자리표시자 교체**:
+   * `<AWS_ACCOUNT_ID>` (`overlays/aws-prod/kustomization.yaml`), `<IMAGE_SHA7>` (`overlays/aws-prod`, `overlays/gcp-prod`)
+     * **Public 레포 + Argo CD 배포 방식(확정)**: Git에는 `<AWS_ACCOUNT_ID>`·`<GCP_PROJECT_ID>`를 유지하고, 관리 EC2에서 Argo CD Application 등록 직후 아래 명령으로 클러스터 내부에만 실제 레지스트리 URI·태그를 주입합니다(`argocd` CLI 없이 `kubectl`만으로 동작).
+       ```bash
+       kubectl -n argocd patch application vetcore-aws-prod --type merge -p '{"spec":{"source":{"kustomize":{"images":["vetcore/web=<AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/web:<IMAGE_SHA7>","vetcore/was=<AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/was:<IMAGE_SHA7>"]}}}}'
+       ```
+       *(Argo CD CLI 사용 시 `argocd app set vetcore-aws-prod --kustomize-image ...` 동일)*
+   * *(참고: `overlays/aws-prod/ingress.yaml`은 공개 레포 보안상 `security-groups`에 `vetcore-aws-prod-pri-web-sg-alb` 이름, ACM은 `spec.tls.hosts` 자동 탐색을 사용함)*
+   * `<VPC_ID>` (`platform/aws/lbc/values.yaml` — `modules/aws/vpc`의 VPC ID 적용)
+   * *(참고: `base/was/configmap.yaml`의 `VETCORE_MAIL_BASE_URL`은 `https://bespin-core.cloud`로 반영됨)*
+   * `<GCP_PROJECT_ID>` (`overlays/gcp-prod/{kustomization.yaml,secretstore.yaml,serviceaccount-db-backup.yaml}`, `platform/gcp/eso/values.yaml`)
+   * *(참고: `overlays/gcp-prod/cronjob-pilotlight-check.yaml`은 주 1회 DR 무결성 점검, `cronjob-db-failback-{dump,restore}.yaml`은 `suspend: true` 상태의 1회 페일백 전용)*
+   * `platform/aws/karpenter/ec2nodeclass.yaml`에는 `vetcore-aws-prod-sec-app-iam-karpenter-node`가 반영됨 (앱 서브넷·보안그룹 `karpenter.sh/discovery: vetcore-aws-prod-pri-app-eks` 태그는 네트워크 모듈에서 필수 부여)
+   * Secrets Manager `vetcore/prod/db/app`, `vetcore/prod/mail`, `vetcore/prod/redis` (`overlays/aws-prod/externalsecret.yaml`) 생성 및 JSON 키 일치 확인 (`CONFIG_AND_SECRET_SPEC.md` 참조)
+3. **EKS 애드온 및 시스템 노드 배치 사전 확인**:
+   * **시스템 노드 Taint (`node-role=system:NoSchedule`)**: 플랫폼 Helm 차트(`Argo CD`, `LBC`, `Karpenter`, `KEDA`, `ESO`, `Argo Rollouts`, `VictoriaMetrics`, `Prometheus Agent`, `Grafana`, `mysqld-exporter`, `aws-for-fluent-bit`) 배치 기준은 [`platform/aws/README.md`](platform/aws/README.md)를 따릅니다.
+   * **External Secrets Operator (ESO)**: `external-secrets.io/v1` CRD 지원 버전(v0.17+) 설치 및 [`platform/aws/eso/clustersecretstore.yaml`](platform/aws/eso/clustersecretstore.yaml)(`ClusterSecretStore`) 적용, ESO 컨트롤러 ServiceAccount에 Pod Identity + Secrets Manager 읽기 IAM 정책 연결
+   * **VictoriaMetrics · Prometheus Agent · Grafana**: [`platform/aws/victoria-metrics/storageclass-gp3.yaml`](platform/aws/victoria-metrics/storageclass-gp3.yaml) 적용(`ebs-csi` 애드온 필수). ⑤ 파트와 Helm 차트·릴리스 확정 후 `<VICTORIA_METRICS_SERVICE_NAME>`, `<VICTORIA_METRICS_URL>`, `<PROMETHEUS_AGENT_RELEASE>`, `<GRAFANA_SERVICE_ACCOUNT>` 자리표시자를 치환해 `PodMonitor` · KEDA/Rollouts PromQL 주소 · `monitoring` Pod Identity SA를 일치시켜야 합니다.
+4. **구문 및 CRD 검증** (관리 EC2 또는 CI, `gcp-prod`는 DR 파트 진행 시 추후 조정 가능):
+   ```bash
+   kustomize build overlays/aws-prod | kubeconform -strict -summary \
+     -schema-location default \
+     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+   kustomize build overlays/gcp-prod | kubeconform -strict -summary \
+     -schema-location default \
+     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+   ```

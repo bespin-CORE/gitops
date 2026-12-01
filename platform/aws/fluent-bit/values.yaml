@@ -1,0 +1,43 @@
+# aws-for-fluent-bit Helm values (monitoring)
+# Chart: eks/aws-for-fluent-bit (https://aws.github.io/eks-charts)
+# 인증: EKS Pod Identity (monitoring/aws-for-fluent-bit -> vetcore-aws-prod-sec-app-iam-fluent-bit)
+#       IRSA 어노테이션(eks.amazonaws.com/role-arn)은 사용하지 않습니다.
+# 설치 예시:
+#   helm repo add eks https://aws.github.io/eks-charts
+#   helm upgrade --install aws-for-fluent-bit eks/aws-for-fluent-bit \
+#     -n monitoring --create-namespace -f platform/aws/fluent-bit/values.yaml
+
+serviceAccount:
+  create: true
+  name: aws-for-fluent-bit
+
+cloudWatchLogs:
+  enabled: true
+  region: ap-northeast-2
+  # Terraform modules/aws/eks가 30일 보관으로 사전 생성한 로그 그룹과 일치
+  logGroupName: /aws/eks/vetcore-aws-prod-pri-app-eks/application
+  logStreamPrefix: "eks-"
+  # Pod Identity 최소 권한 정책에 logs:CreateLogGroup이 없으므로 false 유지
+  autoCreateGroup: false
+
+firehose:
+  enabled: false
+
+kinesis:
+  enabled: false
+
+elasticsearch:
+  enabled: false
+
+# DaemonSet이므로 시스템 노드(ng-system Taint)와 Karpenter 앱 노드 모두에 배치
+tolerations:
+  - operator: Exists
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+

@@ -1,0 +1,33 @@
+# WAS 포트 격리 NetworkPolicy (AGENTS-gitops A7 표준)
+# - 8080(비즈니스): 같은 네임스페이스 vetcore-web 파드에서의 접근만 허용
+# - 8081(Actuator 관리/메트릭): monitoring 네임스페이스 Prometheus 파드 스크랩만 허용
+# - Kubelet(노드 호스트) 프로브는 VPC CNI 기본 정책에 의해 허용됨 (클러스터 적용 전 vpc-cni NetworkPolicy 활성화 확인 필요)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vetcore-was-ingress-policy
+  namespace: vetcore-prod
+spec:
+  podSelector:
+    matchLabels:
+      app: vetcore-was
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: vetcore-web
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 8081

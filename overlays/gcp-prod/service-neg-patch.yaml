@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: vetcore-web
+  namespace: vetcore-prod
+  annotations:
+    cloud.google.com/neg: '{"exposed_ports": {"80":{"name": "vetcore-gcp-prod-pri-app-neg-web"}}}'
