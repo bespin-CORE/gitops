@@ -1,0 +1,27 @@
+# mysqld-exporter Helm values (monitoring)
+# Chart: prometheus-community/prometheus-mysql-exporter
+# 인증:
+# - ESO가 vetcore/prod/db/exporter(host, port, username, password)를 템플릿으로 변환해 .my.cnf 포함 시크릿(vetcore-db-exporter) 마운트
+# - 수집 라벨(<PROMETHEUS_AGENT_RELEASE>)은 prometheus-agent 차트 serviceMonitorSelector와 일치
+
+nodeSelector:
+  node-role: system
+
+tolerations:
+  - key: node-role
+    operator: Equal
+    value: system
+    effect: NoSchedule
+
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    release: <PROMETHEUS_AGENT_RELEASE>
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 150m
+    memory: 128Mi

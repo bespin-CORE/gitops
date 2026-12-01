@@ -1,0 +1,23 @@
+# Public 레포 보안 원칙에 따라 Git에는 <GCP_PROJECT_ID>를 유지하고, 클러스터 적용 후 실제 Artifact Registry 주소를 런타임 주입합니다:
+#   kubectl -n argocd patch application vetcore-gcp-prod --type merge -p '{"spec":{"source":{"kustomize":{"images":["vetcore/web=asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/web:<IMAGE_SHA7>","vetcore/was=asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/was:<IMAGE_SHA7>"]}}}}'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vetcore-gcp-prod
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/bespin-CORE/gitops.git
+    targetRevision: main
+    path: overlays/gcp-prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vetcore-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

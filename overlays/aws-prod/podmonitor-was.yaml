@@ -1,0 +1,19 @@
+# WAS Actuator 관리 포트(:8081) 수집 -> http_server_requests_seconds_count (카나리 5xx 분석)
+# Service에는 8081을 열지 않고 파드에 직접 접근 (AGENTS-gitops B2 Service 포트 표준)
+# 전제: app에 management.server.port=8081, exposure=health,info,prometheus, micrometer-registry-prometheus 반영
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vetcore-was
+  namespace: vetcore-prod
+  labels:
+    app: vetcore-was
+    release: <PROMETHEUS_AGENT_RELEASE>
+spec:
+  selector:
+    matchLabels:
+      app: vetcore-was
+  podMetricsEndpoints:
+    - port: management
+      path: /actuator/prometheus
+      interval: 15s

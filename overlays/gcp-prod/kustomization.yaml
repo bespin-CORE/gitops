@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vetcore-prod
+
+resources:
+  - ../../base
+  - secretstore.yaml
+  - externalsecret.yaml
+  - serviceaccount-db-backup.yaml
+  - cronjob-db-failback-dump.yaml
+  - cronjob-pilotlight-check.yaml
+
+images:
+  - name: vetcore/web
+    newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/web
+    newTag: <IMAGE_SHA7>
+  - name: vetcore/was
+    newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/was
+    newTag: <IMAGE_SHA7>
+
+patches:
+  - path: configmap-patch.yaml
+  - path: patch-disable-redis.yaml
+  - path: service-neg-patch.yaml
+  - target:
+      kind: Deployment
+      name: vetcore-web
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0
+  - target:
+      kind: Deployment
+      name: vetcore-was
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0

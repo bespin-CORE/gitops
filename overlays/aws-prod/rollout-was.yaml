@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: vetcore-was
+  namespace: vetcore-prod
+  labels:
+    app: vetcore-was
+    app.kubernetes.io/name: was
+    app.kubernetes.io/part-of: vetcore
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  # workloadRef 사용 시에도 Argo Rollouts CRD 스펙상 selector 필수
+  selector:
+    matchLabels:
+      app: vetcore-was
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vetcore-was
+  strategy:
+    canary:
+      # 주의: Nginx가 호출하는 vetcore-was Service는 stableService로 지정하지 않음
+      canaryService: vetcore-was-canary
+      maxSurge: "25%"
+      maxUnavailable: 0
+      steps:
+        - setWeight: 25
+        - pause:
+            duration: 2m
+        - analysis:
+            templates:
+              - templateName: vetcore-was-5xx-check
+        - setWeight: 50
+        - pause:
+            duration: 2m

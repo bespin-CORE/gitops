@@ -1,0 +1,48 @@
+# AWS Load Balancer Controller Helm values (kube-system)
+# Chart: eks/aws-load-balancer-controller
+# 인증: EKS Pod Identity (kube-system/aws-load-balancer-controller -> vetcore-aws-prod-sec-app-iam-lbc)
+#       IRSA 어노테이션(eks.amazonaws.com/role-arn)은 사용하지 않습니다.
+# 설치 시 VPC ID 전달 필요:
+#   helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+#     -n kube-system -f platform/aws/lbc/values.yaml --set vpcId=<VPC_ID>
+
+clusterName: vetcore-aws-prod-pri-app-eks
+region: ap-northeast-2
+vpcId: <VPC_ID>
+
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+nodeSelector:
+  node-role: system
+
+tolerations:
+  - key: node-role
+    operator: Equal
+    value: system
+    effect: NoSchedule
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+# LBC가 생성하는 Internal ALB 및 TargetGroup에 11대 소문자 표준 태그 자동 부착 (AGENTS-gitops A3)
+defaultTags:
+  project: vetcore
+  env: prod
+  cloud: aws
+  dr_role: primary
+  team: devops
+  owner: platform-team
+  cost_center: cc-vetcore-01
+  managed_by: argocd
+  tier: web
+  lifecycle: permanent
+  part: k8s

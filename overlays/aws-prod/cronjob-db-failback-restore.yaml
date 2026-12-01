@@ -1,0 +1,46 @@
+# DR 페일백(GCP -> 신규 AWS RDS) 1회 복원용 CronJob (평시 suspend: true 고정)
+# 실행 방법: DR 복귀 런북 절차에 따라 GCP 덤프(cronjob-db-failback-dump) 완료 후 수동으로 kubectl create job --from=cronjob/vetcore-db-failback-restore 실행
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vetcore-db-failback-restore
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-db-failback-restore
+    app.kubernetes.io/part-of: vetcore
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vetcore-db-failback-restore
+            app.kubernetes.io/part-of: vetcore
+        spec:
+          serviceAccountName: vetcore-db-backup
+          restartPolicy: OnFailure
+          containers:
+            - name: failback-restore
+              image: google/cloud-sdk:slim
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -euo pipefail
+                  echo "Failback restore placeholder: download dump from GCS via GCP WIF and restore to new RDS MySQL."
+              envFrom:
+                - secretRef:
+                    name: vetcore-db-app
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "256Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "512Mi"

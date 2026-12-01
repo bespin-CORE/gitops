@@ -1,0 +1,18 @@
+# WEB exporter 사이드카(:9113) 수집 -> nginx_http_requests_total (KEDA WEB 트리거)
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vetcore-web
+  namespace: vetcore-prod
+  labels:
+    app: vetcore-web
+    # prometheus-agent 차트(podMonitorSelector release 라벨)와 일치해야 수집됨
+    release: <PROMETHEUS_AGENT_RELEASE>
+spec:
+  selector:
+    matchLabels:
+      app: vetcore-web
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s

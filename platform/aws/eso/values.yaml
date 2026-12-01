@@ -1,0 +1,58 @@
+# External Secrets Operator (ESO) Helm values (external-secrets)
+# Chart: external-secrets/external-secrets (v0.17+ — external-secrets.io/v1 지원)
+# 인증: EKS Pod Identity (external-secrets/external-secrets -> vetcore-aws-prod-sec-app-iam-eso)
+
+installCRDs: true
+
+serviceAccount:
+  create: true
+  name: external-secrets
+
+nodeSelector:
+  node-role: system
+
+tolerations:
+  - key: node-role
+    operator: Equal
+    value: system
+    effect: NoSchedule
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+webhook:
+  nodeSelector:
+    node-role: system
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+certController:
+  nodeSelector:
+    node-role: system
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

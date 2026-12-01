@@ -1,0 +1,23 @@
+# Argo Rollouts Helm values (argo-rollouts)
+# Chart: argo/argo-rollouts
+# 참고: overlays/aws-prod/rollout-was.yaml (workloadRef + AnalysisTemplate 5xx < 0.05 연동)
+
+controller:
+  replicas: 2
+  nodeSelector:
+    node-role: system
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+dashboard:
+  enabled: false

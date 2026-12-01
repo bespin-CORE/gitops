@@ -1,0 +1,58 @@
+# GKE Pilot Light 주 1회 DR 무결성 점검 CronJob (매주 일요일 03:00 KST = 토요일 18:00 UTC)
+# 검증 목적: Artifact Registry 최신 이미지 풀링, ESO 시크릿(vetcore-db-app) 주입, 앱 바이너리 및 DB 환경값 정합성 확인
+# 관제 연계: Cloud Monitoring CronJob 8일 미성공 알람과 연동
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vetcore-pilotlight-check
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-pilotlight-check
+    app.kubernetes.io/part-of: vetcore
+spec:
+  schedule: "0 18 * * 6"
+  suspend: false
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 180
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vetcore-pilotlight-check
+            app.kubernetes.io/part-of: vetcore
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: pilotlight-check
+              image: vetcore/was
+              imagePullPolicy: Always
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  test -f /app/app.jar
+                  test -n "${MYSQL_URL:-}"
+                  test -n "${MYSQL_USER:-}"
+                  test -n "${MAIL_USERNAME:-}"
+                  test -n "${MAIL_PASSWORD:-}"
+                  echo "Pilot Light weekly check passed (image & ESO secrets verified)."
+              envFrom:
+                - configMapRef:
+                    name: vetcore-was-config
+                - secretRef:
+                    name: vetcore-db-app
+                - secretRef:
+                    name: vetcore-mail
+                    optional: true
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "250m"
+                  memory: "256Mi"

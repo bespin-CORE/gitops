@@ -1,0 +1,21 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vetcore-was-pdb
+  namespace: vetcore-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vetcore-was
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vetcore-web-pdb
+  namespace: vetcore-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vetcore-web
