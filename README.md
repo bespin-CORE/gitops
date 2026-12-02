@@ -5,8 +5,8 @@
 ## 적용 전 확인 및 채워야 할 항목
 1. **`app` 이미지 빌드 반영 (`port 8081` · `/dr-health`)**: `base/was/deployment.yaml`의 `8081` 프로브와 `overlays/aws-prod/podmonitor-was.yaml`은 `app`에 반영된 `management.server.port=8081`·`readinessState,db`·`/dr-health`가 포함된 이미지 기준으로 동작합니다.
 2. **자리표시자 교체**:
-   * `<AWS_ACCOUNT_ID>` (`overlays/aws-prod/kustomization.yaml`), `<IMAGE_SHA7>` (`overlays/aws-prod`, `overlays/gcp-prod`)
-     * **Public 레포 + Argo CD 배포 방식(확정)**: Git에는 `<AWS_ACCOUNT_ID>`·`<GCP_PROJECT_ID>`를 유지하고, 관리 EC2에서 Argo CD Application 등록 직후 아래 명령으로 클러스터 내부에만 실제 레지스트리 URI·태그를 주입합니다(`argocd` CLI 없이 `kubectl`만으로 동작).
+   * `<AWS_ACCOUNT_ID>` (`overlays/aws-prod/kustomization.yaml`, `configmap-account.yaml`), `<IMAGE_SHA7>` (`overlays/aws-prod`, `overlays/gcp-prod`)
+     * **Public 레포 + Argo CD 배포 방식(확정)**: Git에는 `<AWS_ACCOUNT_ID>`·`<GCP_PROJECT_ID>`를 유지하고, AWS 부트스트랩(`platform/aws/bootstrap-eks.sh`) 시 클러스터 내부 `Application/vetcore-aws-prod`에 `spec.source.kustomize.patches`로 `ConfigMap(vetcore-aws-account)`의 `account_id`만 1회 주입합니다. 이후 CI가 `overlays/aws-prod/kustomization.yaml`의 `newTag`만 커밋하면 Kustomize `replacements`가 첫 세그먼트(`<AWS_ACCOUNT_ID>`)를 자동 치환합니다. *(수동 즉시 테스트·긴급 주입 시 아래 패치도 동일하게 사용 가능)*
        ```bash
        kubectl -n argocd patch application vetcore-aws-prod --type merge -p '{"spec":{"source":{"kustomize":{"images":["vetcore/web=<AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/web:<IMAGE_SHA7>","vetcore/was=<AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/was:<IMAGE_SHA7>"]}}}}'
        ```

@@ -5,6 +5,7 @@ namespace: vetcore-prod
 
 resources:
   - ../../base
+  - configmap-account.yaml
   - ingress.yaml
   - rollout-was.yaml
   - service-was-canary.yaml
@@ -37,3 +38,28 @@ patches:
       - op: replace
         path: /spec/replicas
         value: 0
+
+# ConfigMap(vetcore-aws-account)의 account_id 로 ECR 이미지 호스트 첫 세그먼트(<AWS_ACCOUNT_ID>)만 치환
+# (CI는 위 images[].newTag 만 커밋하고, 실제 계정 ID 는 클러스터 내부 Application kustomize.patches 로 1회 주입)
+replacements:
+  - source:
+      kind: ConfigMap
+      name: vetcore-aws-account
+      fieldPath: data.account_id
+    targets:
+      - select:
+          kind: Deployment
+          name: vetcore-web
+        fieldPaths:
+          - spec.template.spec.containers.[name=web].image
+        options:
+          delimiter: "."
+          index: 0
+      - select:
+          kind: Deployment
+          name: vetcore-was
+        fieldPaths:
+          - spec.template.spec.containers.[name=was].image
+        options:
+          delimiter: "."
+          index: 0
