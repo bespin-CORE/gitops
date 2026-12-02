@@ -51,8 +51,8 @@
 | **ElastiCache Valkey** | `vetcore/prod/redis` | *(미사용 — `memory` 모드)* | `vetcore-redis` | `VALKEY_HOST`, `VALKEY_PORT`, `VALKEY_PASSWORD`, `VALKEY_SSL_ENABLED` *(AWS `mysql` 프로필 기본 `true`)*, `VALKEY_TIMEOUT` *(선택, 기본 `2s`)* |
 | **DB Exporter 읽기** | `vetcore/prod/db/exporter` | *(미사용)* | `vetcore-db-exporter` | `host`, `port`, `username`, `password` (ESO 템플릿으로 `.my.cnf` 생성·마운트, `v0.15+` 대응) |
 | **Grafana 관리자** | `vetcore/prod/grafana` | *(미사용)* | `vetcore-grafana-admin` | `admin-user`, `admin-password` (`GF_USERS_ALLOW_SIGN_UP=false`, 개인 `Viewer` 계정 분리) |
-| **백업 덤프 계정** | `vetcore/prod/db/dump` | `vetcore-prod-db-dump` | `vetcore-db-dump` | `mysqldump` 전용 계정 (`④` 파트 스펙) |
-| **DMS 복제 계정** | `vetcore/prod/db/repl` | *(DMS 연결 프로필 직접)* | *(K8s 주입 불필요)* | RDS Binlog 복제 전용 계정 (`④` 파트 스펙) |
+| **백업 덤프 계정** | *(미사용 — RDS 덤프는 `vetcore/prod/db/repl`로 통합)* | `vetcore-prod-db-dump` | `vetcore-db-dump` | `mysqldump` 전용 계정 (`④` 파트 스펙) |
+| **DMS 복제·최종 덤프 계정** | `vetcore/prod/db/repl` | *(DMS 연결 프로필 직접)* | *(K8s 주입 불필요)* | RDS Binlog 복제 + 전환 후 RDS 최종 덤프 공용 계정 (`④` 파트 스펙) |
 
 * **Secret Rotation 주의**: `vetcore-was`는 `envFrom`으로 환경변수를 프로세스 기동 시 복사하므로, 클라우드 Secrets Manager 값 변경 후 ESO(`refreshInterval: 1h`)가 K8s `Secret`을 갱신하더라도 **실행 중인 파드에는 즉시 반영되지 않습니다.** 비밀번호 교체 시에는 AWS(`Rollout`)에서 `kubectl argo rollouts restart vetcore-was -n vetcore-prod`(또는 Argo CD Restart 액션), GCP(`Deployment`)에서는 `kubectl rollout restart deployment/vetcore-was -n vetcore-prod`가 필요합니다. *(DR 절차 확정 시 추후 보완 가능)*
 
