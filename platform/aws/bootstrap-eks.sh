@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # VetCore EKS 플랫폼 1회 부트스트랩 스크립트 (관리형 EC2 SSM 실행용)
-# - 역할 1: aws eks update-kubeconfig 및 VPC ID 동적 조회 (<VPC_ID> 하드코딩 방지)
+# - 역할 1: 실행 전 모드·필수 도구·매니페스트 검증 후 VPC ID / AWS 계정 ID 동적 조회
 # - 역할 2: 모드 선택에 따라 자동 설치 수행
 #   * helm-only (기본)  : 코어 플랫폼 7종(LBC·ArgoCD·ESO·Karpenter·Rollouts·KEDA·FluentBit) Helm 설치 + 앱 Application 등록
 #   * app-of-apps (선택): argocd/eks/root.yaml 추가 후 AWS LBC + Argo CD Helm 설치 ➔ root.yaml 적용
@@ -17,6 +17,27 @@ BOOTSTRAP_MODE="${BOOTSTRAP_MODE:-helm-only}" # helm-only | app-of-apps
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
+for cmd in aws kubectl helm jq; do
+  if ! command -v "${cmd}" >/dev/null 2>&1; then
+    echo "[ERROR] 필수 명령어가 없습니다: ${cmd}" >&2
+    exit 1
+  fi
+done
+
+case "${BOOTSTRAP_MODE}" in
+  helm-only) ;;
+  app-of-apps)
+    if [ ! -f "${REPO_ROOT}/argocd/eks/root.yaml" ]; then
+      echo "[ERROR] argocd/eks/root.yaml 이 아직 없으므로 BOOTSTRAP_MODE=helm-only 를 사용하세요." >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "[ERROR] 지원하지 않는 BOOTSTRAP_MODE=${BOOTSTRAP_MODE} (app-of-apps 또는 helm-only)" >&2
+    exit 1
+    ;;
+esac
+
 echo "[1/4] kubeconfig 갱신, VPC ID·계정 ID 동적 조회 (${EKS_CLUSTER_NAME})"
 aws eks update-kubeconfig --region "${AWS_REGION}" --name "${EKS_CLUSTER_NAME}" >/dev/null
 VPC_ID="$(aws eks describe-cluster --region "${AWS_REGION}" --name "${EKS_CLUSTER_NAME}" \
@@ -25,8 +46,8 @@ AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
 echo "  -> VPC ID 및 AWS 계정 ID 조회 완료 (Public 로그 마스킹)"
 
 register_app_with_account_id() {
-  kubectl apply -f "${REPO_ROOT}/argocd/eks/vetcore-aws-prod.yaml"
   local patch_json
+  # 최초 등록 시 account_id 패치가 빠진 상태로 Auto-Sync가 돌지 않도록 단일 apply로 원자적 반영
   patch_json="$(jq -nc --arg acct "${AWS_ACCOUNT_ID}" '{
     spec: {
       source: {
@@ -41,7 +62,14 @@ register_app_with_account_id() {
       }
     }
   }')"
-  kubectl -n argocd patch application vetcore-aws-prod --type merge -p "${patch_json}"
+  kubectl patch --local -f "${REPO_ROOT}/argocd/eks/vetcore-aws-prod.yaml" --type merge -p "${patch_json}" -o json |
+    kubectl apply -f -
+
+  # 기존 환경에서 수동 kustomize.images 패치를 적용했던 이력이 남아 있으면 제거해 CI newTag 연동 보장
+  if [ -n "$(kubectl -n argocd get application vetcore-aws-prod -o jsonpath='{.spec.source.kustomize.images}' 2>/dev/null)" ]; then
+    kubectl -n argocd patch application vetcore-aws-prod --type merge \
+      -p '{"spec":{"source":{"kustomize":{"images":null}}}}' >/dev/null
+  fi
 }
 
 echo "[2/4] Helm 저장소 등록 및 최신화"
@@ -67,15 +95,11 @@ helm upgrade --install argocd argo/argo-cd \
   -f "${REPO_ROOT}/platform/aws/argocd/values.yaml"
 
 if [ "${BOOTSTRAP_MODE}" = "app-of-apps" ]; then
-  if [ ! -f "${REPO_ROOT}/argocd/eks/root.yaml" ]; then
-    echo "[ERROR] argocd/eks/root.yaml 이 아직 없으므로 BOOTSTRAP_MODE=helm-only 를 사용하세요." >&2
-    exit 1
-  fi
   echo "[4/4] vetcore-aws-prod 계정 ID 패치 선적용 및 Argo CD App-of-Apps 루트 등록"
   register_app_with_account_id
   kubectl apply -f "${REPO_ROOT}/argocd/eks/root.yaml"
   echo "완료: kubectl get applications -n argocd 로 동기화 상태를 확인하세요."
-elif [ "${BOOTSTRAP_MODE}" = "helm-only" ]; then
+else
   echo "[4/4] 코어 플랫폼 Helm 직접 설치 (ESO · Karpenter · Rollouts · KEDA · Fluent Bit)"
   helm upgrade --install external-secrets external-secrets/external-secrets \
     --version 2.15.0 -n external-secrets --create-namespace \
@@ -104,7 +128,4 @@ elif [ "${BOOTSTRAP_MODE}" = "helm-only" ]; then
 
   register_app_with_account_id
   echo "완료: helm list -A 및 kubectl get application -n argocd 를 확인하세요."
-else
-  echo "[ERROR] 지원하지 않는 BOOTSTRAP_MODE=${BOOTSTRAP_MODE} (app-of-apps 또는 helm-only)" >&2
-  exit 1
 fi

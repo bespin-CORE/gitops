@@ -46,3 +46,6 @@ jobs:
             platform/aws/karpenter/ec2nodeclass.yaml \
             platform/aws/karpenter/nodepool.yaml \
             platform/aws/victoria-metrics/storageclass-gp3.yaml
+
+      - name: Validate bootstrap script syntax
+        run: bash -n platform/aws/bootstrap-eks.sh
