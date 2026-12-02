@@ -13,7 +13,7 @@ serviceAccount:
 
 settings:
   clusterName: vetcore-aws-prod-pri-app-eks
-  interruptionQueue: vetcore-aws-prod-pri-app-sqs-karpenter
+  interruptionQueue: vetcore-aws-prod-sec-app-sqs-karpenter
 
 nodeSelector:
   node-role: system

@@ -20,6 +20,7 @@ tolerations:
 ### 적용 대상 목록 (총 11종)
 1. **Argo CD** (`argocd` 네임스페이스 — [`argocd/values.yaml`](argocd/values.yaml), 관리 EC2 SSM에서 최초 1회 Helm 설치 시 적용)
 2. **AWS Load Balancer Controller (LBC)** (`kube-system` — [`lbc/values.yaml`](lbc/values.yaml), Pod Identity · `defaultTags` 11대 소문자 태그 포함)
+   * **관리 주체 규칙**: Public 레포에 `<VPC_ID>`를 커밋하지 않기 위해 Argo CD가 아닌 **`platform/aws/bootstrap-eks.sh` (Helm)가 단독으로 설치·업그레이드**합니다. (추후 Argo CD App-of-Apps로 이전하려면 반드시 기존 Helm 릴리스를 `helm uninstall`로 정리한 뒤 옮겨야 충돌을 방지할 수 있습니다.)
 3. **Karpenter** (`kube-system` — [`karpenter/values.yaml`](karpenter/values.yaml) · [`ec2nodeclass.yaml`](karpenter/ec2nodeclass.yaml) · [`nodepool.yaml`](karpenter/nodepool.yaml), 컨트롤러 2 replica HA)
 4. **KEDA** (`keda` — [`keda/values.yaml`](keda/values.yaml), `operator`, `metricsServer`, `webhooks` 전부 적용)
 5. **External Secrets Operator (ESO)** (`external-secrets` — [`eso/values.yaml`](eso/values.yaml) · [`eso/clustersecretstore.yaml`](eso/clustersecretstore.yaml), `webhook`, `certController` 포함)

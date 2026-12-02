@@ -1,0 +1,51 @@
+name: GitOps Manifest Validate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      KUSTOMIZE_VERSION: v5.8.3
+      KUBECONFORM_VERSION: v0.8.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kustomize & kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin kustomize
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C /usr/local/bin kubeconform
+
+      - name: Validate overlays (kustomize + kubeconform)
+        run: |
+          set -euo pipefail
+          for overlay in overlays/aws-prod overlays/gcp-prod; do
+            echo "=== Validating ${overlay} ==="
+            kustomize build "${overlay}" | kubeconform -strict -summary \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done
+
+      - name: Validate Argo CD & standalone platform CRDs
+        run: |
+          set -euo pipefail
+          kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            argocd/eks/ \
+            argocd/gke/ \
+            platform/aws/eso/clustersecretstore.yaml \
+            platform/aws/karpenter/ec2nodeclass.yaml \
+            platform/aws/karpenter/nodepool.yaml \
+            platform/aws/victoria-metrics/storageclass-gp3.yaml
+
+      - name: Validate bootstrap script syntax
+        run: bash -n platform/aws/bootstrap-eks.sh

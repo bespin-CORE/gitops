@@ -1,0 +1,8 @@
+# Public 레포 보안: 실제 AWS 계정 ID는 커밋하지 않고, 부트스트랩 시 Argo CD Application 패치로 런타임 주입합니다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vetcore-aws-account
+  namespace: vetcore-prod
+data:
+  account_id: "<AWS_ACCOUNT_ID>"

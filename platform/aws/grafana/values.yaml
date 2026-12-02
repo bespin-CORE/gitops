@@ -1,12 +1,12 @@
 # Grafana Helm values (monitoring)
 # Chart: grafana/grafana (https://grafana.github.io/helm-charts)
 # 인증:
-# - AWS CloudWatch 읽기 전용: EKS Pod Identity (monitoring/<GRAFANA_SERVICE_ACCOUNT> -> vetcore-aws-prod-sec-app-iam-monitoring)
+# - AWS CloudWatch 읽기 전용: EKS Pod Identity (monitoring/kube-prometheus-stack-grafana -> vetcore-aws-prod-sec-app-iam-monitoring)
 # - 관리자 계정: ESO가 vetcore/prod/grafana -> vetcore-grafana-admin 시크릿으로 동기화 (admin-user, admin-password)
 
 serviceAccount:
   create: true
-  name: <GRAFANA_SERVICE_ACCOUNT>
+  name: kube-prometheus-stack-grafana
 
 admin:
   existingSecret: vetcore-grafana-admin
