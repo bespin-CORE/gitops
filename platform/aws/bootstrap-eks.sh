@@ -43,6 +43,10 @@ aws eks update-kubeconfig --region "${AWS_REGION}" --name "${EKS_CLUSTER_NAME}" 
 VPC_ID="$(aws eks describe-cluster --region "${AWS_REGION}" --name "${EKS_CLUSTER_NAME}" \
   --query "cluster.resourcesVpcConfig.vpcId" --output text)"
 AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+if [ -z "${VPC_ID}" ] || [ "${VPC_ID}" = "None" ] || [ -z "${AWS_ACCOUNT_ID}" ] || [ "${AWS_ACCOUNT_ID}" = "None" ]; then
+  echo "[ERROR] VPC ID 또는 AWS 계정 ID를 조회하지 못했습니다." >&2
+  exit 1
+fi
 echo "  -> VPC ID 및 AWS 계정 ID 조회 완료 (Public 로그 마스킹)"
 
 register_app_with_account_id() {
@@ -65,11 +69,9 @@ register_app_with_account_id() {
   kubectl patch --local -f "${REPO_ROOT}/argocd/eks/vetcore-aws-prod.yaml" --type merge -p "${patch_json}" -o json |
     kubectl apply -f -
 
-  # 기존 환경에서 수동 kustomize.images 패치를 적용했던 이력이 남아 있으면 제거해 CI newTag 연동 보장
-  if [ -n "$(kubectl -n argocd get application vetcore-aws-prod -o jsonpath='{.spec.source.kustomize.images}' 2>/dev/null)" ]; then
-    kubectl -n argocd patch application vetcore-aws-prod --type merge \
-      -p '{"spec":{"source":{"kustomize":{"images":null}}}}' >/dev/null
-  fi
+  # 기존 환경에서 수동 kustomize.images 패치를 적용했던 이력이 남아 있으면 무조건 제거(멱등·실패 시 중단)
+  kubectl -n argocd patch application vetcore-aws-prod --type merge \
+    -p '{"spec":{"source":{"kustomize":{"images":null}}}}' >/dev/null
 }
 
 echo "[2/4] Helm 저장소 등록 및 최신화"
@@ -85,6 +87,7 @@ echo "[3/4] AWS Load Balancer Controller (v3.7.0) 및 Argo CD (v10.20.2) 설치"
 helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
   --version 3.7.0 \
   -n kube-system \
+  --wait --timeout 5m \
   -f "${REPO_ROOT}/platform/aws/lbc/values.yaml" \
   --set "vpcId=${VPC_ID}"
 
