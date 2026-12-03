@@ -13,6 +13,7 @@ export HOME="${HOME:-/root}"
 AWS_REGION="${AWS_REGION:-ap-northeast-2}"
 EKS_CLUSTER_NAME="${EKS_CLUSTER_NAME:-vetcore-aws-prod-pri-app-eks}"
 BOOTSTRAP_MODE="${BOOTSTRAP_MODE:-helm-only}" # helm-only | app-of-apps
+INSTALL_MONITORING="${INSTALL_MONITORING:-auto}" # auto | true | false
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -34,6 +35,14 @@ case "${BOOTSTRAP_MODE}" in
     ;;
   *)
     echo "[ERROR] 지원하지 않는 BOOTSTRAP_MODE=${BOOTSTRAP_MODE} (app-of-apps 또는 helm-only)" >&2
+    exit 1
+    ;;
+esac
+
+case "${INSTALL_MONITORING}" in
+  auto|true|false) ;;
+  *)
+    echo "[ERROR] 지원하지 않는 INSTALL_MONITORING=${INSTALL_MONITORING} (auto, true, false)" >&2
     exit 1
     ;;
 esac
@@ -134,6 +143,25 @@ else
   helm upgrade --install aws-for-fluent-bit eks/aws-for-fluent-bit \
     --version 0.2.1 -n monitoring --create-namespace \
     -f "${REPO_ROOT}/platform/aws/fluent-bit/values.yaml"
+
+  if [ "${INSTALL_MONITORING}" = "true" ]; then
+    bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"
+  elif [ "${INSTALL_MONITORING}" = "auto" ]; then
+    if awk '!/^[[:space:]]*#/ && /<VICTORIA_METRICS_|<PROMETHEUS_AGENT_RELEASE>/ { found=1 } END { exit !found }' \
+      "${SCRIPT_DIR}/victoria-metrics/values.yaml" \
+      "${SCRIPT_DIR}/prometheus-agent/values.yaml" \
+      "${SCRIPT_DIR}/mysqld-exporter/values.yaml"; then
+      echo "[INFO] 모니터링 values.yaml 미치환 자리표시자가 남아 있어 모니터링 설치를 건너뜁니다."
+    elif ! aws secretsmanager describe-secret --region "${AWS_REGION}" --secret-id vetcore/prod/grafana >/dev/null 2>&1 || \
+         ! aws secretsmanager describe-secret --region "${AWS_REGION}" --secret-id vetcore/prod/db/exporter >/dev/null 2>&1; then
+      echo "[INFO] 모니터링 시크릿(vetcore/prod/grafana 또는 db/exporter) 미생성 상태이므로 모니터링 설치를 건너뜁니다."
+    else
+      echo "[+] 모니터링 사전 조건 충족 — bootstrap-monitoring.sh 이어서 실행"
+      bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"
+    fi
+  else
+    echo "[INFO] INSTALL_MONITORING=false — 모니터링 설치를 건너뜁니다."
+  fi
 
   register_app_with_account_id
   echo "완료: helm list -A 및 kubectl get application -n argocd 를 확인하세요."

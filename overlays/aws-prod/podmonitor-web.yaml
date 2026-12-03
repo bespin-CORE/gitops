@@ -7,7 +7,7 @@ metadata:
   labels:
     app: vetcore-web
     # prometheus-agent 차트(podMonitorSelector release 라벨)와 일치해야 수집됨
-    release: <PROMETHEUS_AGENT_RELEASE>
+    release: prometheus-agent
 spec:
   selector:
     matchLabels:

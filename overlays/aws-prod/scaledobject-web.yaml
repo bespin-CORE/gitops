@@ -19,7 +19,7 @@ spec:
     # VictoriaMetrics(Prometheus Agent 수집) Nginx stub_status 기반 요청 수 트리거
     - type: prometheus
       metadata:
-        serverAddress: <VICTORIA_METRICS_URL>
+        serverAddress: http://victoria-metrics.monitoring.svc.cluster.local:8428
         threshold: "100"
         query: sum(rate(nginx_http_requests_total{namespace="vetcore-prod",pod=~"vetcore-web-.*"}[1m]))
         # 메트릭 수집 실패/누락 시 0으로 오인해 축소하지 않고 에러로 간주해 fallback 적용

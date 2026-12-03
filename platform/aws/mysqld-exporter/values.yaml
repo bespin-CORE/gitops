@@ -22,7 +22,7 @@ tolerations:
 serviceMonitor:
   enabled: true
   additionalLabels:
-    release: <PROMETHEUS_AGENT_RELEASE>
+    release: prometheus-agent
 
 resources:
   requests:

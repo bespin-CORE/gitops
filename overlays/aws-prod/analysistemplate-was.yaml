@@ -16,7 +16,7 @@ spec:
       provider:
         prometheus:
           # VictoriaMetrics PromQL API 서비스 주소 (monitoring 네임스페이스)
-          address: <VICTORIA_METRICS_URL>
+          address: http://victoria-metrics.monitoring.svc.cluster.local:8428
           query: |
             (
               sum(rate(http_server_requests_seconds_count{namespace="vetcore-prod",rollouts_pod_template_hash="{{ args.canary-hash }}",status=~"5.."}[1m]))
