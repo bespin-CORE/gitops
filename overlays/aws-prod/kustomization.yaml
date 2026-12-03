@@ -10,13 +10,12 @@ resources:
   - rollout-was.yaml
   - service-was-canary.yaml
   - analysistemplate-was.yaml
-  # [임시 주석] Prometheus Operator CRD·VictoriaMetrics 구현 전까지 1차 배포 검증을 위해 비활성화 (모니터링 스택 설치 후 주석 해제)
-  # - scaledobject-web.yaml
+  - scaledobject-web.yaml
   - scaledobject-was.yaml
   - pdb.yaml
   - externalsecret.yaml
-  # - podmonitor-web.yaml
-  # - podmonitor-was.yaml
+  - podmonitor-web.yaml
+  - podmonitor-was.yaml
   - networkpolicy-was.yaml
   - serviceaccount-db-backup.yaml
   - cronjob-db-failback-restore.yaml
