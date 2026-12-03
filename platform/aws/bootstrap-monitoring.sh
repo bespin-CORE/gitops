@@ -70,9 +70,10 @@ helm upgrade --install "${PROMETHEUS_AGENT_RELEASE}" prometheus-community/kube-p
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/prometheus-agent/values.yaml"
 
-echo "[M 4/5] Grafana 시크릿 동기화, Helm 설치 및 운영 B안 Ingress 적용"
+echo "[M 4/5] Grafana 시크릿 동기화, 대시보드 ConfigMap·Helm 설치 및 운영 B안 Ingress 적용"
 kubectl apply -f "${SCRIPT_DIR}/grafana/externalsecret.yaml"
 kubectl wait --for=condition=Ready externalsecret/vetcore-grafana-admin -n "${MONITORING_NAMESPACE}" --timeout=90s
+kubectl apply -f "${SCRIPT_DIR}/grafana/dashboards/"
 helm upgrade --install grafana grafana/grafana \
   --version 10.5.15 \
   -n "${MONITORING_NAMESPACE}" \

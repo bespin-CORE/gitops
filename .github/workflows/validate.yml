@@ -46,6 +46,7 @@ jobs:
             platform/aws/eso/clustersecretstore.yaml \
             platform/aws/grafana/externalsecret.yaml \
             platform/aws/grafana/ingress.yaml \
+            platform/aws/grafana/dashboards/ \
             platform/aws/karpenter/ec2nodeclass.yaml \
             platform/aws/karpenter/nodepool.yaml \
             platform/aws/mysqld-exporter/externalsecret.yaml \
