@@ -59,7 +59,14 @@ fi
 echo "  -> VPC ID 및 AWS 계정 ID 조회 완료 (Public 로그 마스킹)"
 
 register_app_with_account_id() {
-  local patch_json
+  local patch_json vm_ready_ip
+  if grep -qE '^[[:space:]]*[^#[:space:]].*podmonitor-' "${REPO_ROOT}/overlays/aws-prod/kustomization.yaml"; then
+    vm_ready_ip="$(kubectl -n monitoring get endpoints victoria-metrics -o jsonpath='{.subsets[0].addresses[0].ip}' 2>/dev/null || true)"
+    if ! kubectl get crd podmonitors.monitoring.coreos.com >/dev/null 2>&1 || [ -z "${vm_ready_ip}" ]; then
+      echo "[ERROR] overlays/aws-prod 에 PodMonitor 가 활성화되어 있으나 podmonitors.monitoring.coreos.com CRD 또는 VictoriaMetrics 엔드포인트 준비가 끝나지 않아 vetcore-aws-prod 등록을 중단합니다." >&2
+      exit 1
+    fi
+  fi
   # 최초 등록 시 account_id 패치가 빠진 상태로 Auto-Sync가 돌지 않도록 단일 apply로 원자적 반영
   patch_json="$(jq -nc --arg acct "${AWS_ACCOUNT_ID}" '{
     spec: {
@@ -154,9 +161,7 @@ else
       echo "[INFO] 모니터링 values.yaml 미치환 자리표시자가 남아 있어 모니터링 설치를 건너뜁니다."
     else
       echo "[+] 모니터링 values 치환 확인 완료 — bootstrap-monitoring.sh 이어서 실행"
-      if ! bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"; then
-        echo "[WARN] 모니터링 설치 중 오류가 발생했습니다. 코어 앱 등록은 계속 진행하며, 원인 해결 후 bootstrap-monitoring.sh 를 재실행하세요." >&2
-      fi
+      bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"
     fi
   else
     echo "[INFO] INSTALL_MONITORING=false — 모니터링 설치를 건너뜁니다."

@@ -21,13 +21,17 @@ spec:
       metadata:
         serverAddress: http://victoria-metrics.monitoring.svc.cluster.local:8428
         threshold: "100"
-        # 일부 파드의 nginx-exporter 만 누락되어 합계가 낮아질 때 오축소하지 않도록 Ready 파드 수와 대조해 fallback 유도
+        # Ready 파드 각각(on(pod))의 nginx-exporter 시계열이 모두 존재할 때만 합계 사용 (0 RPS 포함), 하나라도 빠지면 fallback 유도
         query: |
           sum(rate(nginx_http_requests_total{namespace="vetcore-prod",pod=~"vetcore-web-.*"}[1m]))
           and
           (
-            count(rate(nginx_http_requests_total{namespace="vetcore-prod",pod=~"vetcore-web-.*"}[1m]))
-            >= scalar(sum(kube_pod_status_ready{namespace="vetcore-prod",pod=~"vetcore-web-.*",condition="true"}))
+            count(
+              sum by (pod) (rate(nginx_http_requests_total{namespace="vetcore-prod",pod=~"vetcore-web-.*"}[1m]))
+              and on (pod)
+              (kube_pod_status_ready{namespace="vetcore-prod",pod=~"vetcore-web-.*",condition="true"} == 1)
+            )
+            == scalar(sum(kube_pod_status_ready{namespace="vetcore-prod",pod=~"vetcore-web-.*",condition="true"}))
           )
         # 메트릭 수집 실패/일부 누락 시 0으로 오인해 축소하지 않고 에러로 간주해 fallback 적용
         ignoreNullValues: "false"
