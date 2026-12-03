@@ -19,7 +19,7 @@ PROMETHEUS_AGENT_RELEASE="${PROMETHEUS_AGENT_RELEASE:-prometheus-agent}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-for cmd in aws kubectl helm; do
+for cmd in kubectl helm; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
     echo "[ERROR] 필수 명령어가 없습니다: ${cmd}" >&2
     exit 1
@@ -33,13 +33,6 @@ if awk '!/^[[:space:]]*#/ && /<VICTORIA_METRICS_|<PROMETHEUS_AGENT_RELEASE>/ { f
   echo "[ERROR] 모니터링 values.yaml 에 미치환 자리표시자(<VICTORIA_METRICS_*>, <PROMETHEUS_AGENT_RELEASE>)가 남아 있습니다." >&2
   exit 1
 fi
-
-for secret_id in vetcore/prod/grafana vetcore/prod/db/exporter; do
-  if ! aws secretsmanager describe-secret --region "${AWS_REGION}" --secret-id "${secret_id}" >/dev/null 2>&1; then
-    echo "[ERROR] AWS Secrets Manager 시크릿이 없습니다: ${secret_id}" >&2
-    exit 1
-  fi
-done
 
 if ! kubectl get clustersecretstore aws-secretsmanager >/dev/null 2>&1; then
   echo "[ERROR] ClusterSecretStore(aws-secretsmanager)가 없습니다. bootstrap-eks.sh 를 먼저 실행하세요." >&2

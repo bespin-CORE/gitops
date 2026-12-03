@@ -152,11 +152,8 @@ else
       "${SCRIPT_DIR}/prometheus-agent/values.yaml" \
       "${SCRIPT_DIR}/mysqld-exporter/values.yaml"; then
       echo "[INFO] 모니터링 values.yaml 미치환 자리표시자가 남아 있어 모니터링 설치를 건너뜁니다."
-    elif ! aws secretsmanager describe-secret --region "${AWS_REGION}" --secret-id vetcore/prod/grafana >/dev/null 2>&1 || \
-         ! aws secretsmanager describe-secret --region "${AWS_REGION}" --secret-id vetcore/prod/db/exporter >/dev/null 2>&1; then
-      echo "[INFO] 모니터링 시크릿(vetcore/prod/grafana 또는 db/exporter) 미생성 상태이므로 모니터링 설치를 건너뜁니다."
     else
-      echo "[+] 모니터링 사전 조건 충족 — bootstrap-monitoring.sh 이어서 실행"
+      echo "[+] 모니터링 values 치환 확인 완료 — bootstrap-monitoring.sh 이어서 실행"
       bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"
     fi
   else
