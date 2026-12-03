@@ -19,6 +19,34 @@ admin:
 env:
   GF_USERS_ALLOW_SIGN_UP: "false"
   GF_SERVER_ROOT_URL: "https://grafana.ops.bespin-core.cloud/"
+  AWS_SDK_LOAD_CONFIG: "true"
+
+# 데이터소스 자동 등록 (VictoriaMetrics PromQL 기본 + AWS CloudWatch Pod Identity)
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: VictoriaMetrics
+        type: prometheus
+        url: http://victoria-metrics.monitoring.svc.cluster.local:8428
+        access: proxy
+        isDefault: true
+        editable: false
+      - name: CloudWatch
+        type: cloudwatch
+        access: proxy
+        jsonData:
+          authType: default
+          defaultRegion: ap-northeast-2
+        editable: false
+
+# monitoring 네임스페이스의 대시보드 ConfigMap(grafana_dashboard: "1") 자동 수집
+sidecar:
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "1"
+    searchNamespace: monitoring
 
 nodeSelector:
   node-role: system

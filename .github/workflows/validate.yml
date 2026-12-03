@@ -52,4 +52,6 @@ jobs:
             platform/aws/victoria-metrics/storageclass-gp3.yaml
 
       - name: Validate bootstrap script syntax
-        run: bash -n platform/aws/bootstrap-eks.sh
+        run: |
+          bash -n platform/aws/bootstrap-eks.sh
+          bash -n platform/aws/bootstrap-monitoring.sh

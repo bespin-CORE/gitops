@@ -8,7 +8,7 @@ metadata:
   namespace: vetcore-prod
   labels:
     app: vetcore-was
-    release: <PROMETHEUS_AGENT_RELEASE>
+    release: prometheus-agent
 spec:
   selector:
     matchLabels:
