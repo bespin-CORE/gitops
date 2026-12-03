@@ -97,6 +97,12 @@ helm upgrade --install argocd argo/argo-cd \
   --wait --timeout 5m \
   -f "${REPO_ROOT}/platform/aws/argocd/values.yaml"
 
+# 운영 B안 Argo CD Ingress는 Argo CD 설치 직후 생성하되,
+# 실패하더라도 port-forward 우회 접속이 가능하므로 전체 부트스트랩을 중단하지 않음
+if ! kubectl apply -f "${REPO_ROOT}/platform/aws/argocd/ingress.yaml"; then
+  echo "[WARN] argocd/ingress.yaml 적용 실패 — 운영 ALB SG(vetcore-aws-prod-pri-cmn-sg-alb-ops) 또는 LBC 준비 상태를 확인하세요." >&2
+fi
+
 if [ "${BOOTSTRAP_MODE}" = "app-of-apps" ]; then
   echo "[4/4] vetcore-aws-prod 계정 ID 패치 선적용 및 Argo CD App-of-Apps 루트 등록"
   register_app_with_account_id
@@ -131,10 +137,4 @@ else
 
   register_app_with_account_id
   echo "완료: helm list -A 및 kubectl get application -n argocd 를 확인하세요."
-fi
-
-# 운영 B안 Argo CD Ingress는 코어 부트스트랩/앱 등록이 끝난 뒤 적용하며,
-# 실패하더라도 port-forward 우회 접속이 가능하므로 전체 부트스트랩을 중단하지 않음
-if ! kubectl apply -f "${REPO_ROOT}/platform/aws/argocd/ingress.yaml"; then
-  echo "[WARN] argocd/ingress.yaml 적용 실패 — 운영 ALB SG(vetcore-aws-prod-pri-cmn-sg-alb-ops) 또는 LBC 준비 상태를 확인하세요." >&2
 fi
