@@ -19,12 +19,17 @@ PROMETHEUS_AGENT_RELEASE="${PROMETHEUS_AGENT_RELEASE:-prometheus-agent}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-for cmd in kubectl helm; do
+for cmd in aws kubectl helm; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
     echo "[ERROR] 필수 명령어가 없습니다: ${cmd}" >&2
     exit 1
   fi
 done
+
+if [ "${MONITORING_NAMESPACE}" != "monitoring" ]; then
+  echo "[ERROR] MONITORING_NAMESPACE는 monitoring만 지원합니다 (ExternalSecret·Ingress·ClusterSecretStore 조건과 일치 필수): ${MONITORING_NAMESPACE}" >&2
+  exit 1
+fi
 
 if awk '!/^[[:space:]]*#/ && /<VICTORIA_METRICS_|<PROMETHEUS_AGENT_RELEASE>/ { found=1 } END { exit !found }' \
   "${SCRIPT_DIR}/victoria-metrics/values.yaml" \
@@ -33,6 +38,9 @@ if awk '!/^[[:space:]]*#/ && /<VICTORIA_METRICS_|<PROMETHEUS_AGENT_RELEASE>/ { f
   echo "[ERROR] 모니터링 values.yaml 에 미치환 자리표시자(<VICTORIA_METRICS_*>, <PROMETHEUS_AGENT_RELEASE>)가 남아 있습니다." >&2
   exit 1
 fi
+
+# 단독 실행 시에도 항상 의도한 EKS 클러스터 컨텍스트로 고정
+aws eks update-kubeconfig --region "${AWS_REGION}" --name "${EKS_CLUSTER_NAME}" >/dev/null
 
 if ! kubectl get clustersecretstore aws-secretsmanager >/dev/null 2>&1; then
   echo "[ERROR] ClusterSecretStore(aws-secretsmanager)가 없습니다. bootstrap-eks.sh 를 먼저 실행하세요." >&2
@@ -50,12 +58,14 @@ helm repo update >/dev/null
 
 echo "[M 2/5] VictoriaMetrics Single 설치 (${VICTORIA_METRICS_RELEASE})"
 helm upgrade --install "${VICTORIA_METRICS_RELEASE}" vm/victoria-metrics-single \
+  --version 0.52.0 \
   -n "${MONITORING_NAMESPACE}" \
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/victoria-metrics/values.yaml"
 
 echo "[M 3/5] Prometheus Agent 설치 및 PodMonitor CRD 등록 (${PROMETHEUS_AGENT_RELEASE})"
 helm upgrade --install "${PROMETHEUS_AGENT_RELEASE}" prometheus-community/kube-prometheus-stack \
+  --version 94.4.1 \
   -n "${MONITORING_NAMESPACE}" \
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/prometheus-agent/values.yaml"
@@ -64,6 +74,7 @@ echo "[M 4/5] Grafana 시크릿 동기화, Helm 설치 및 운영 B안 Ingress �
 kubectl apply -f "${SCRIPT_DIR}/grafana/externalsecret.yaml"
 kubectl wait --for=condition=Ready externalsecret/vetcore-grafana-admin -n "${MONITORING_NAMESPACE}" --timeout=90s
 helm upgrade --install grafana grafana/grafana \
+  --version 10.5.15 \
   -n "${MONITORING_NAMESPACE}" \
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/grafana/values.yaml"
@@ -75,6 +86,7 @@ echo "[M 5/5] mysqld-exporter 시크릿 동기화 및 Helm 설치"
 kubectl apply -f "${SCRIPT_DIR}/mysqld-exporter/externalsecret.yaml"
 kubectl wait --for=condition=Ready externalsecret/vetcore-db-exporter -n "${MONITORING_NAMESPACE}" --timeout=90s
 helm upgrade --install mysqld-exporter prometheus-community/prometheus-mysql-exporter \
+  --version 2.17.1 \
   -n "${MONITORING_NAMESPACE}" \
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/mysqld-exporter/values.yaml"

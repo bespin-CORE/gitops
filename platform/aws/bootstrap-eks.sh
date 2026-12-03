@@ -154,7 +154,9 @@ else
       echo "[INFO] 모니터링 values.yaml 미치환 자리표시자가 남아 있어 모니터링 설치를 건너뜁니다."
     else
       echo "[+] 모니터링 values 치환 확인 완료 — bootstrap-monitoring.sh 이어서 실행"
-      bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"
+      if ! bash "${SCRIPT_DIR}/bootstrap-monitoring.sh"; then
+        echo "[WARN] 모니터링 설치 중 오류가 발생했습니다. 코어 앱 등록은 계속 진행하며, 원인 해결 후 bootstrap-monitoring.sh 를 재실행하세요." >&2
+      fi
     fi
   else
     echo "[INFO] INSTALL_MONITORING=false — 모니터링 설치를 건너뜁니다."
