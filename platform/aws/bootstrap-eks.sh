@@ -96,6 +96,7 @@ helm upgrade --install argocd argo/argo-cd \
   -n argocd --create-namespace \
   --wait --timeout 5m \
   -f "${REPO_ROOT}/platform/aws/argocd/values.yaml"
+kubectl apply -f "${REPO_ROOT}/platform/aws/argocd/ingress.yaml"
 
 if [ "${BOOTSTRAP_MODE}" = "app-of-apps" ]; then
   echo "[4/4] vetcore-aws-prod 계정 ID 패치 선적용 및 Argo CD App-of-Apps 루트 등록"

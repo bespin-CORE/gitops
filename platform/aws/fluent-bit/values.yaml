@@ -33,6 +33,13 @@ elasticsearch:
 tolerations:
   - operator: Exists
 
+# 비용 통제: kube-system·argocd·monitoring 등 시스템 로그를 제외하고 앱 네임스페이스(vetcore-prod) 로그만 수집
+additionalFilters: |
+  [FILTER]
+    Name    grep
+    Match   kube.*
+    Regex   $kubernetes['namespace_name'] ^vetcore-prod$
+
 resources:
   requests:
     cpu: 50m

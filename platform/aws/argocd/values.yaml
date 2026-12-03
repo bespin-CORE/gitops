@@ -17,6 +17,13 @@ dex:
 notifications:
   enabled: false
 
+# B안 운영 전용 Internal ALB(HTTPS 443 종단) 뒤에서 HTTP로 동작하도록 설정
+configs:
+  cm:
+    url: https://argocd.ops.bespin-core.cloud
+  params:
+    "server.insecure": true
+
 controller:
   resources:
     requests:

@@ -1,0 +1,35 @@
+# Grafana 운영 전용 Internal ALB Ingress (B안 — monitoring 네임스페이스)
+# - 서비스용 ALB(group.name: vetcore)와 분리된 운영 전용 ALB(group.name: vetcore-ops) 생성
+# - 공개 레포 보안 원칙(AGENTS-gitops A2): certificate-arn / SG ID 하드코딩 대신 spec.tls.hosts 자동 탐색 및 SG Name 지정
+# - 선행 인프라: 운영 ALB 전용 SG(vetcore-aws-prod-pri-cmn-sg-alb-ops, 관리 EC2 SG TCP 443 허용), ACM *.ops.bespin-core.cloud, PHZ ops.bespin-core.cloud
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-ops-ingress
+  namespace: monitoring
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: vetcore-aws-prod-pri-cmn-alb-ops
+    alb.ingress.kubernetes.io/group.name: vetcore-ops
+    alb.ingress.kubernetes.io/group.order: "100"
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/security-groups: vetcore-aws-prod-pri-cmn-sg-alb-ops
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /api/health
+spec:
+  ingressClassName: alb
+  tls:
+    - hosts:
+        - grafana.ops.bespin-core.cloud
+  rules:
+    - host: grafana.ops.bespin-core.cloud
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 80

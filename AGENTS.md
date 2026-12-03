@@ -196,7 +196,7 @@ bespin-CORE/gitops/
 │       └── cronjob-pilotlight-check.yaml     # 주 1회 Pilot Light 점검 CronJob
 ├── platform/                                 # 클러스터 공통 도구 (AWS: ng-system / DaemonSet은 Exists)
 │   ├── aws/
-│   │   ├── argocd/values.yaml
+│   │   ├── argocd/{values,ingress}.yaml      # B안 운영 ALB(server.insecure: true, argocd.ops.bespin-core.cloud)
 │   │   ├── lbc/values.yaml                    # defaultTags 11개
 │   │   ├── eso/{values,clustersecretstore}.yaml
 │   │   ├── karpenter/{values,nodepool,ec2nodeclass}.yaml
@@ -204,8 +204,8 @@ bespin-CORE/gitops/
 │   │   ├── argo-rollouts/values.yaml
 │   │   ├── victoria-metrics/{values,storageclass-gp3}.yaml # VictoriaMetrics·vmalert·Alertmanager(gp3 PVC)
 │   │   ├── prometheus-agent/values.yaml      # 지표 수집(ng-system) + node-exporter(Exists)
-│   │   ├── grafana/{values,ingress}.yaml + dashboards/ # 임시 grafana.ops.bespin-core.cloud(내부 ALB)
-│   │   ├── fluent-bit/values.yaml            # 앱 파드 stdout ➔ CloudWatch Logs(14~30일, Exists)
+│   │   ├── grafana/{values,ingress,externalsecret}.yaml + dashboards/ # B안 grafana.ops.bespin-core.cloud(운영 내부 ALB)
+│   │   ├── fluent-bit/values.yaml            # 앱 파드(vetcore-prod) stdout ➔ CloudWatch Logs(14~30일, Exists)
 │   │   └── mysqld-exporter/{values,externalsecret}.yaml # .my.cnf 템플릿 마운트
 │   └── gcp/
 │       ├── argocd/values.yaml                # GKE Argo CD (AWS 장애 시 배포 제어권 유지)
