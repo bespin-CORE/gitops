@@ -42,9 +42,13 @@ jobs:
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             argocd/eks/ \
             argocd/gke/ \
+            platform/aws/argocd/ingress.yaml \
             platform/aws/eso/clustersecretstore.yaml \
+            platform/aws/grafana/externalsecret.yaml \
+            platform/aws/grafana/ingress.yaml \
             platform/aws/karpenter/ec2nodeclass.yaml \
             platform/aws/karpenter/nodepool.yaml \
+            platform/aws/mysqld-exporter/externalsecret.yaml \
             platform/aws/victoria-metrics/storageclass-gp3.yaml
 
       - name: Validate bootstrap script syntax

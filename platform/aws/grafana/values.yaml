@@ -3,6 +3,9 @@
 # 인증:
 # - AWS CloudWatch 읽기 전용: EKS Pod Identity (monitoring/kube-prometheus-stack-grafana -> vetcore-aws-prod-sec-app-iam-monitoring)
 # - 관리자 계정: ESO가 vetcore/prod/grafana -> vetcore-grafana-admin 시크릿으로 동기화 (admin-user, admin-password)
+# - 접속(B안): grafana.ops.bespin-core.cloud (운영 전용 Internal ALB + SSM Port Forwarding)
+
+fullnameOverride: grafana
 
 serviceAccount:
   create: true
@@ -15,6 +18,7 @@ admin:
 
 env:
   GF_USERS_ALLOW_SIGN_UP: "false"
+  GF_SERVER_ROOT_URL: "https://grafana.ops.bespin-core.cloud/"
 
 nodeSelector:
   node-role: system
