@@ -1,0 +1,3857 @@
+# Grafana 대시보드 ConfigMap (VetCore 실시간 서비스 토폴로지 (아키텍처 순서도))
+# - sidecar.dashboards (label: grafana_dashboard="1", namespace: monitoring) 자동 수집 대상
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-vetcore-topology
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: vetcore
+data:
+  vetcore-topology.json: |-
+    {
+      "id": null,
+      "uid": "vetcore-topology",
+      "title": "VetCore 실시간 서비스 토폴로지 (아키텍처 순서도)",
+      "description": "CloudFront → Internal ALB → vetcore-web → vetcore-was → RDS MySQL 흐름과 EKS 노드·모니터링 상태. 패널 클릭 시 APM/운영 대시보드로 이동",
+      "tags": [
+        "vetcore",
+        "aws-eks",
+        "topology"
+      ],
+      "schemaVersion": 40,
+      "version": 1,
+      "editable": true,
+      "graphTooltip": 1,
+      "time": {
+        "from": "now-3h",
+        "to": "now"
+      },
+      "refresh": "15s",
+      "timezone": "browser",
+      "timepicker": {},
+      "annotations": {
+        "list": []
+      },
+      "templating": {
+        "list": []
+      },
+      "links": [
+        {
+          "type": "link",
+          "title": "운영 종합 대시보드로 이동",
+          "url": "/d/vetcore-overview",
+          "icon": "dashboard",
+          "keepTime": true,
+          "includeVars": false,
+          "targetBlank": false,
+          "asDropdown": false,
+          "tags": [],
+          "tooltip": "운영 종합 대시보드로 이동"
+        },
+        {
+          "type": "link",
+          "title": "APM 상세 대시보드로 이동",
+          "url": "/d/vetcore-apm",
+          "icon": "dashboard",
+          "keepTime": true,
+          "includeVars": false,
+          "targetBlank": false,
+          "asDropdown": false,
+          "tags": [],
+          "tooltip": "APM 상세 대시보드로 이동"
+        }
+      ],
+      "panels": [
+        {
+          "id": 1,
+          "type": "canvas",
+          "title": "AWS 아키텍처 실시간 흐름 (CloudFront → ALB → web → was → RDS)",
+          "description": "실선: 요청 흐름 / 점선: 인프라·관측 의존. pill 색상은 임계치(녹/주황/적). 상세는 아래 패널 클릭",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 17
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(kube_pod_status_phase{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\",phase=\"Running\"}) or vector(0)",
+              "legendFormat": "web Running 파드",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[5m])) or vector(0)",
+              "legendFormat": "Nginx RPS",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "sum(kube_pod_status_phase{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",phase=\"Running\"}) or vector(0)",
+              "legendFormat": "was Running 파드",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "D",
+              "expr": "sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) or vector(0)",
+              "legendFormat": "HTTP RPS",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "E",
+              "expr": "max(http_server_requests_seconds_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}) or vector(0)",
+              "legendFormat": "최대 응답시간",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "F",
+              "expr": "max(sum by (pod)(jvm_memory_used_bytes{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",area=\"heap\"}) / sum by (pod)(jvm_memory_max_bytes{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",area=\"heap\"} > 0))",
+              "legendFormat": "JVM Heap %",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "G",
+              "expr": "min(mysql_up) or vector(0)",
+              "legendFormat": "MySQL UP",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "H",
+              "expr": "sum(mysql_global_status_threads_connected) or vector(0)",
+              "legendFormat": "DB 커넥션",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "I",
+              "expr": "sum(rate(mysql_global_status_queries[5m])) or vector(0)",
+              "legendFormat": "MySQL QPS",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "J",
+              "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))",
+              "legendFormat": "노드 CPU %",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "K",
+              "expr": "1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)",
+              "legendFormat": "노드 메모리 %",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "L",
+              "expr": "count(kube_ingress_info{namespace=\"vetcore-prod\"}) or vector(0)",
+              "legendFormat": "Ingress 수",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "M",
+              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"}) or vector(0)",
+              "legendFormat": "Ready 노드",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "N",
+              "expr": "sum(kube_pod_status_phase{namespace=\"monitoring\",pod=~\".*prometheus.*\",phase=\"Running\"}) or vector(0)",
+              "legendFormat": "Agent Pod",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "O",
+              "expr": "count(up == 1) or vector(0)",
+              "legendFormat": "Scrape 타깃 UP",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "web Running 파드"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        },
+                        {
+                          "color": "green",
+                          "value": 2
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "was Running 파드"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        },
+                        {
+                          "color": "green",
+                          "value": 2
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Nginx RPS"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "reqps"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "blue",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "HTTP RPS"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "reqps"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "blue",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "최대 응답시간"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 0.5
+                        },
+                        {
+                          "color": "red",
+                          "value": 2
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "JVM Heap %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 0.8
+                        },
+                        {
+                          "color": "red",
+                          "value": 0.9
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "MySQL UP"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "green",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {
+                            "text": "DOWN",
+                            "color": "red"
+                          },
+                          "1": {
+                            "text": "UP",
+                            "color": "green"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "DB 커넥션"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 100
+                        },
+                        {
+                          "color": "red",
+                          "value": 140
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "MySQL QPS"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "ops"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "blue",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "노드 CPU %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 0.7
+                        },
+                        {
+                          "color": "red",
+                          "value": 0.85
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "노드 메모리 %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 0.7
+                        },
+                        {
+                          "color": "red",
+                          "value": 0.85
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Ingress 수"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "green",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Ready 노드"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        },
+                        {
+                          "color": "green",
+                          "value": 2
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Agent Pod"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "green",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Scrape 타깃 UP"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "green",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "inlineEditing": false,
+            "showAdvancedTypes": true,
+            "panZoom": false,
+            "infinitePan": false,
+            "root": {
+              "type": "frame",
+              "name": "root",
+              "elements": [
+                {
+                  "type": "rectangle",
+                  "name": "cf",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 20,
+                    "top": 14,
+                    "width": 240,
+                    "height": 76
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "alb",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 300,
+                    "top": 14,
+                    "width": 240,
+                    "height": 120
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "web",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 580,
+                    "top": 14,
+                    "width": 240,
+                    "height": 154
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "was",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 860,
+                    "top": 14,
+                    "width": 240,
+                    "height": 222
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "db",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1140,
+                    "top": 14,
+                    "width": 240,
+                    "height": 188
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "node",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 240,
+                    "height": 188
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 0.5,
+                        "y": 1
+                      },
+                      "target": {
+                        "x": -0.3,
+                        "y": -1
+                      },
+                      "targetName": "web",
+                      "color": {
+                        "fixed": "#6b7a8c"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward",
+                      "lineStyle": {
+                        "style": "dashed"
+                      }
+                    },
+                    {
+                      "source": {
+                        "x": 1,
+                        "y": 0.6
+                      },
+                      "target": {
+                        "x": -0.5,
+                        "y": -1
+                      },
+                      "targetName": "was",
+                      "color": {
+                        "fixed": "#6b7a8c"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward",
+                      "lineStyle": {
+                        "style": "dashed"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "agent",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 860,
+                    "top": 300,
+                    "width": 240,
+                    "height": 120
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 0,
+                        "y": 1
+                      },
+                      "target": {
+                        "x": 0,
+                        "y": -1
+                      },
+                      "targetName": "was",
+                      "color": {
+                        "fixed": "#6b7a8c"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward",
+                      "lineStyle": {
+                        "style": "dashed"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "vm",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 12,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#181b1f"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#2c323a"
+                    },
+                    "width": 1,
+                    "radius": 10
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1140,
+                    "top": 300,
+                    "width": 240,
+                    "height": 120
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-cf",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "☁️ CloudFront · bespin-core.cloud\n엣지 캐시 · HTTPS 443 · VPC Origin"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 30,
+                    "top": 24,
+                    "width": 220,
+                    "height": 58
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 1,
+                        "y": 0
+                      },
+                      "target": {
+                        "x": -1,
+                        "y": 0
+                      },
+                      "targetName": "h-alb",
+                      "color": {
+                        "fixed": "#60a5fa"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-alb",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "⚖️ Internal ALB · pri-web-alb\n내부 L7 · HTTPS 443 단독"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 310,
+                    "top": 24,
+                    "width": 220,
+                    "height": 58
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 1,
+                        "y": 0
+                      },
+                      "target": {
+                        "x": -1,
+                        "y": 0
+                      },
+                      "targetName": "h-web",
+                      "color": {
+                        "fixed": "#60a5fa"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-web",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "🌐 vetcore-web · Nginx\nvetcore-prod · Deployment"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 590,
+                    "top": 24,
+                    "width": 220,
+                    "height": 58
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 1,
+                        "y": 0
+                      },
+                      "target": {
+                        "x": -1,
+                        "y": 0
+                      },
+                      "targetName": "h-was",
+                      "color": {
+                        "fixed": "#60a5fa"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-was",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "☕ vetcore-was · Spring Boot\nvetcore-prod · Rollout :8081"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 870,
+                    "top": 24,
+                    "width": 220,
+                    "height": 58
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 1,
+                        "y": 0
+                      },
+                      "target": {
+                        "x": -1,
+                        "y": 0
+                      },
+                      "targetName": "h-db",
+                      "color": {
+                        "fixed": "#60a5fa"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-db",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "🗄️ RDS MySQL 8.4 · Primary\nap-northeast-2 · Multi-AZ"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1150,
+                    "top": 24,
+                    "width": 220,
+                    "height": 58
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-node",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "🖥️ EKS Worker Nodes · v1.35\nng-system + Karpenter"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 310,
+                    "top": 310,
+                    "width": 220,
+                    "height": 58
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-agent",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "📡 Prometheus Agent · monitoring\nPodMonitor · remote_write"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 870,
+                    "top": 310,
+                    "width": 220,
+                    "height": 58
+                  },
+                  "connections": [
+                    {
+                      "source": {
+                        "x": 1,
+                        "y": 0
+                      },
+                      "target": {
+                        "x": -1,
+                        "y": 0
+                      },
+                      "targetName": "h-vm",
+                      "color": {
+                        "fixed": "#60a5fa"
+                      },
+                      "size": {
+                        "fixed": 2,
+                        "min": 1,
+                        "max": 10
+                      },
+                      "path": "straight",
+                      "direction": "forward"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "name": "h-vm",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "📈 VictoriaMetrics · :8428 → Grafana\n시계열 저장소 · EKS 내부"
+                    },
+                    "color": {
+                      "fixed": "#e6edf3"
+                    },
+                    "size": 14,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1e2636"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3b82f6"
+                    },
+                    "width": 1.5,
+                    "radius": 8
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1150,
+                    "top": 310,
+                    "width": 220,
+                    "height": 58
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-alb-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Ingress 수"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 314,
+                    "top": 90,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-alb-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "Ingress 수",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "Ingress 수",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 431,
+                    "top": 90,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-web-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Running Pod"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 594,
+                    "top": 90,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-web-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "web Running 파드",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "web Running 파드",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 711,
+                    "top": 90,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-web-1",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Nginx RPS"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 594,
+                    "top": 124,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-web-1",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "Nginx RPS",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "Nginx RPS",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 711,
+                    "top": 124,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-was-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Running Pod"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 874,
+                    "top": 90,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-was-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "was Running 파드",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "was Running 파드",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 991,
+                    "top": 90,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-was-1",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "HTTP RPS"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 874,
+                    "top": 124,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-was-1",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "HTTP RPS",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "HTTP RPS",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 991,
+                    "top": 124,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-was-2",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "최대 지연"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 874,
+                    "top": 158,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-was-2",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "최대 응답시간",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "최대 응답시간",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 991,
+                    "top": 158,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-was-3",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "JVM Heap"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 874,
+                    "top": 192,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-was-3",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "JVM Heap %",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "JVM Heap %",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 991,
+                    "top": 192,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-db-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "DB 상태(UP)"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1154,
+                    "top": 90,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-db-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "MySQL UP",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "MySQL UP",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1271,
+                    "top": 90,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-db-1",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Connections"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1154,
+                    "top": 124,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-db-1",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "DB 커넥션",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "DB 커넥션",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1271,
+                    "top": 124,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-db-2",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "QPS"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1154,
+                    "top": 158,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-db-2",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "MySQL QPS",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "MySQL QPS",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1271,
+                    "top": 158,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-node-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Ready 노드"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 314,
+                    "top": 376,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-node-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "Ready 노드",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "Ready 노드",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 431,
+                    "top": 376,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-node-1",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "CPU 사용률"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 314,
+                    "top": 410,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-node-1",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "노드 CPU %",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "노드 CPU %",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 431,
+                    "top": 410,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-node-2",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "메모리 사용률"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 314,
+                    "top": 444,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-node-2",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "노드 메모리 %",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "노드 메모리 %",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 431,
+                    "top": 444,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-agent-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Agent Pod"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 874,
+                    "top": 376,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-agent-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "Agent Pod",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "Agent Pod",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 991,
+                    "top": 376,
+                    "width": 99,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "lbl-vm-0",
+                  "config": {
+                    "text": {
+                      "mode": "fixed",
+                      "fixed": "Scrape 타깃 UP"
+                    },
+                    "color": {
+                      "fixed": "#9fb0c3"
+                    },
+                    "size": 12,
+                    "align": "left",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1154,
+                    "top": 376,
+                    "width": 117,
+                    "height": 28
+                  }
+                },
+                {
+                  "type": "metric-value",
+                  "name": "val-vm-0",
+                  "config": {
+                    "text": {
+                      "mode": "field",
+                      "field": "Scrape 타깃 UP",
+                      "fixed": ""
+                    },
+                    "color": {
+                      "fixed": "#0b0f14"
+                    },
+                    "size": 13,
+                    "align": "center",
+                    "valign": "middle"
+                  },
+                  "background": {
+                    "color": {
+                      "field": "Scrape 타깃 UP",
+                      "fixed": "#555"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "transparent"
+                    },
+                    "width": 0,
+                    "radius": 6
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "placement": {
+                    "left": 1271,
+                    "top": 376,
+                    "width": 99,
+                    "height": 28
+                  }
+                }
+              ],
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "dark-green"
+                }
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 100,
+                "height": 100
+              }
+            }
+          },
+          "transformations": [
+            {
+              "id": "joinByField",
+              "options": {
+                "byField": "Time",
+                "mode": "outer"
+              }
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "row",
+          "title": "구간별 상태 — 클릭 시 상세 대시보드로 이동",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 17,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "web Running 파드",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 18,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(kube_pod_status_phase{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\",phase=\"Running\"}) or vector(0)",
+              "legendFormat": "web",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "green",
+                    "value": 2
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Nginx RPS",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 4,
+            "y": 18,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[5m])) or vector(0)",
+              "legendFormat": "rps",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "was Running 파드",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 18,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(kube_pod_status_phase{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",phase=\"Running\"}) or vector(0)",
+              "legendFormat": "was",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "green",
+                    "value": 2
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "WAS HTTP RPS",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 18,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) or vector(0)",
+              "legendFormat": "rps",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "WAS 최대 응답시간",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 18,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max(http_server_requests_seconds_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}) or vector(0)",
+              "legendFormat": "max",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.5
+                  },
+                  {
+                    "color": "red",
+                    "value": 2
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 8,
+          "type": "stat",
+          "title": "JVM Heap 최대 사용률",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 20,
+            "y": 18,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max(sum by (pod)(jvm_memory_used_bytes{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",area=\"heap\"}) / sum by (pod)(jvm_memory_max_bytes{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",area=\"heap\"} > 0))",
+              "legendFormat": "heap",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.8
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.9
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 9,
+          "type": "stat",
+          "title": "MySQL 상태",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "min(mysql_up)",
+              "legendFormat": "up",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {
+                      "text": "DOWN",
+                      "color": "red"
+                    },
+                    "1": {
+                      "text": "UP",
+                      "color": "green"
+                    }
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 10,
+          "type": "stat",
+          "title": "MySQL QPS",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 4,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(mysql_global_status_queries[5m]))",
+              "legendFormat": "qps",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 11,
+          "type": "stat",
+          "title": "DB 커넥션",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(mysql_global_status_threads_connected)",
+              "legendFormat": "conn",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 100
+                  },
+                  {
+                    "color": "red",
+                    "value": 140
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 12,
+          "type": "gauge",
+          "title": "노드 CPU 사용률",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))",
+              "legendFormat": "cpu",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.7
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.85
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ],
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showThresholdMarkers": true
+          }
+        },
+        {
+          "id": 13,
+          "type": "gauge",
+          "title": "노드 메모리 사용률",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)",
+              "legendFormat": "mem",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.7
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.85
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ],
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showThresholdMarkers": true
+          }
+        },
+        {
+          "id": 14,
+          "type": "stat",
+          "title": "WAS 5xx 에러율",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 20,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) > 0) or vector(0)",
+              "legendFormat": "5xx",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.01
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.05
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "decimals": 2
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 15,
+          "type": "timeseries",
+          "title": "구간별 요청량 (web vs was)",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 26,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[5m])) or vector(0)",
+              "legendFormat": "vetcore-web Nginx",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) or vector(0)",
+              "legendFormat": "vetcore-was HTTP",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                },
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 16,
+          "type": "timeseries",
+          "title": "WAS 응답시간 (평균 / 최대)",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 26,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(http_server_requests_seconds_sum{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) > 0)",
+              "legendFormat": "평균",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "max(http_server_requests_seconds_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "legendFormat": "최대",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        }
+      ]
+    }
