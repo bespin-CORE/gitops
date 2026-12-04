@@ -311,13 +311,13 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) > 0) or vector(0)",
+              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[5m])) > 0)",
               "legendFormat": "5xx",
               "datasource": {
                 "type": "prometheus"
               },
-              "range": true,
-              "instant": false
+              "range": false,
+              "instant": true
             }
           ],
           "fieldConfig": {
@@ -349,7 +349,8 @@ data:
                   "url": "/d/vetcore-apm?${__url_time_range}"
                 }
               ],
-              "decimals": 2
+              "decimals": 2,
+              "noValue": "No data"
             },
             "overrides": []
           },
@@ -390,8 +391,8 @@ data:
               "datasource": {
                 "type": "prometheus"
               },
-              "range": true,
-              "instant": false
+              "range": false,
+              "instant": true
             }
           ],
           "fieldConfig": {
@@ -425,6 +426,16 @@ data:
                       "color": "green"
                     }
                   }
+                },
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null+nan",
+                    "result": {
+                      "text": "UNKNOWN",
+                      "color": "orange"
+                    }
+                  }
                 }
               ],
               "links": [
@@ -432,7 +443,8 @@ data:
                   "title": "운영 종합 대시보드로 이동",
                   "url": "/d/vetcore-overview?${__url_time_range}"
                 }
-              ]
+              ],
+              "noValue": "UNKNOWN"
             },
             "overrides": []
           },
@@ -1320,7 +1332,7 @@ data:
             },
             {
               "refId": "C",
-              "expr": "max(hikaricp_connections_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "expr": "sum(hikaricp_connections_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
               "legendFormat": "max",
               "datasource": {
                 "type": "prometheus"

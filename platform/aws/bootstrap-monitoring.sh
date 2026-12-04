@@ -70,15 +70,17 @@ helm upgrade --install "${PROMETHEUS_AGENT_RELEASE}" prometheus-community/kube-p
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/prometheus-agent/values.yaml"
 
-echo "[M 4/5] Grafana 시크릿 동기화, 대시보드 ConfigMap·Helm 설치 및 운영 B안 Ingress 적용"
+echo "[M 4/5] Grafana 시크릿 동기화, Helm 설치, 대시보드 ConfigMap 및 운영 B안 Ingress 적용"
 kubectl apply -f "${SCRIPT_DIR}/grafana/externalsecret.yaml"
 kubectl wait --for=condition=Ready externalsecret/vetcore-grafana-admin -n "${MONITORING_NAMESPACE}" --timeout=90s
-kubectl apply -f "${SCRIPT_DIR}/grafana/dashboards/"
 helm upgrade --install grafana grafana/grafana \
   --version 10.5.15 \
   -n "${MONITORING_NAMESPACE}" \
   --wait --timeout 5m \
   -f "${SCRIPT_DIR}/grafana/values.yaml"
+if ! kubectl apply -f "${SCRIPT_DIR}/grafana/dashboards/"; then
+  echo "[WARN] grafana/dashboards/ 적용 실패 — Grafana 및 mysqld-exporter 설치는 계속 진행합니다." >&2
+fi
 if ! kubectl apply -f "${SCRIPT_DIR}/grafana/ingress.yaml"; then
   echo "[WARN] grafana/ingress.yaml 적용 실패 — 운영 ALB SG(vetcore-aws-prod-pri-cmn-sg-alb-ops) 또는 LBC 준비 상태를 확인하세요." >&2
 fi
