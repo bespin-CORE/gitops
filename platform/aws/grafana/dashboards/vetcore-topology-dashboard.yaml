@@ -141,7 +141,7 @@ data:
             },
             {
               "refId": "G",
-              "expr": "min(mysql_up)",
+              "expr": "min(mysql_up) or vector(-1)",
               "legendFormat": "MySQL UP",
               "datasource": {
                 "type": "prometheus"
@@ -512,6 +512,10 @@ data:
                       {
                         "type": "value",
                         "options": {
+                          "-1": {
+                            "text": "UNKNOWN",
+                            "color": "orange"
+                          },
                           "0": {
                             "text": "DOWN",
                             "color": "red"
