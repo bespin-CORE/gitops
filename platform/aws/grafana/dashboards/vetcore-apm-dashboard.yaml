@@ -251,13 +251,13 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[5m])) > 0) or vector(0)",
+              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[5m])) > 0)",
               "legendFormat": "5xx",
               "datasource": {
                 "type": "prometheus"
               },
-              "range": true,
-              "instant": false
+              "range": false,
+              "instant": true
             }
           ],
           "fieldConfig": {
@@ -283,7 +283,8 @@ data:
               "color": {
                 "mode": "thresholds"
               },
-              "decimals": 2
+              "decimals": 2,
+              "noValue": "No data"
             },
             "overrides": []
           },
@@ -1250,7 +1251,7 @@ data:
             },
             {
               "refId": "D",
-              "expr": "max by (pool)(hikaricp_connections_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "expr": "sum by (pool)(hikaricp_connections_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
               "legendFormat": "{{pool}} max",
               "datasource": {
                 "type": "prometheus"

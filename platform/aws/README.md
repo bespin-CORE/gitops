@@ -28,6 +28,7 @@ tolerations:
 7. **VictoriaMetrics** (`monitoring` — [`victoria-metrics/values.yaml`](victoria-metrics/values.yaml) · [`victoria-metrics/storageclass-gp3.yaml`](victoria-metrics/storageclass-gp3.yaml), 7일 보관 `gp3` PVC, `<VICTORIA_METRICS_SERVICE_NAME>` / `<VICTORIA_METRICS_URL>`)
 8. **Prometheus Agent** (`monitoring` — [`prometheus-agent/values.yaml`](prometheus-agent/values.yaml), `Agent` 모드 + `VictoriaMetrics` `remote_write` + `kube-state-metrics` + `prometheus-node-exporter` DaemonSet `tolerations: [{operator: Exists}]`, `<PROMETHEUS_AGENT_RELEASE>`)
 9. **Grafana** (`monitoring` — [`grafana/values.yaml`](grafana/values.yaml), ServiceAccount `<GRAFANA_SERVICE_ACCOUNT>`와 `monitoring` Pod Identity 연결, `vetcore-grafana-admin` ESO 주입)
+   * **대시보드 ConfigMap 관리**: [`grafana/dashboards/`](grafana/dashboards)의 대시보드 3종(`vetcore-overview`, `vetcore-apm`, `vetcore-topology`)은 Argo CD(`vetcore-aws-prod`)가 아니라 **`bootstrap-monitoring.sh`가 직접 `kubectl apply`로 배포**합니다. PR revert 시에도 클러스터에 남아 있는 ConfigMap은 별도로 `kubectl delete -f platform/aws/grafana/dashboards/`로 정리해야 합니다.
 10. **mysqld-exporter** (`monitoring` — [`mysqld-exporter/values.yaml`](mysqld-exporter/values.yaml), `release: <PROMETHEUS_AGENT_RELEASE>` ServiceMonitor)
 11. **aws-for-fluent-bit** (`monitoring` — [`fluent-bit/values.yaml`](fluent-bit/values.yaml), DaemonSet이므로 `tolerations: [{operator: Exists}]`, Pod Identity `fluent_bit`로 `/aws/eks/vetcore-aws-prod-pri-app-eks/application` 적재)
 
