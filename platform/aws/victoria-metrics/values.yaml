@@ -25,9 +25,12 @@ server:
     storageClassName: gp3
     size: 10Gi
 
+  # requests.cpu 100m: 12/03 라이브 patch 값을 소스에 반영(S8). 시스템 노드(m6i.large, 할당 1930m)는
+  #   컨트롤러 파드로 request가 거의 차 있어 250m이면 PV가 묶인 AZ(2c) 노드에 못 올라가 Pending 발생.
+  #   평시 사용량은 request보다 작고, 순간 사용은 limit 1000m까지 허용. 부하 테스트 중 throttling은 별도 측정.
   resources:
     requests:
-      cpu: 250m
+      cpu: 100m
       memory: 768Mi
     limits:
       cpu: 1000m

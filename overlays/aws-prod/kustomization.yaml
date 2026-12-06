@@ -32,6 +32,8 @@ images:
 # 다중 AZ(2a·2c) 고가용성을 위해 aws-prod는 DoNotSchedule로 강제 분산 (단일 존 GKE gcp-prod는 base ScheduleAnyway 유지)
 patches:
   - path: patch-web-exporter.yaml
+  # 노드 단위 분산(5회차 멘토링): WEB은 최대 6개라 노드당 1개를 강제(required podAntiAffinity)
+  #   롤링(maxSurge 1) 중에는 노드가 1대 더 필요하며 Karpenter가 보충함
   - target:
       kind: Deployment
       name: vetcore-web
@@ -39,6 +41,15 @@ patches:
       - op: replace
         path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
         value: DoNotSchedule
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: vetcore-web
   - target:
       kind: Deployment
       name: vetcore-was
@@ -49,6 +60,40 @@ patches:
       - op: replace
         path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
         value: DoNotSchedule
+      # 노드 단위 분산(5회차 멘토링): WAS는 최대 10 + 카나리 maxSurge 25% = 13개라 노드당 1개 강제(required) 시
+      #   NodePool CPU 24 한도에서 Pending -> 노드 간 개수 차이 1 이하로 강제 + 같은 노드 회피 선호
+      # nodeTaintsPolicy: Honor 필수: 빠지면 taint 걸린 ng-system·loadtest 노드(WAS 0개)가 계산에 들어가 Pending
+      # 인덱스 1에 추가(위 /0 패치는 zone 규칙 유지)
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints/-
+        value:
+          maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app: vetcore-was
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app: vetcore-was
+  # Pod Readiness Gate(5회차 멘토링): ALB(target-type: ip) 대상이 healthy가 된 뒤에만 WEB 파드를 Ready 처리
+  #   라벨 적용 이후 새로 생성되는 파드에만 주입되므로 반영 후 vetcore-web 재시작 필요
+  - target:
+      kind: Namespace
+      name: vetcore-prod
+    patch: |-
+      - op: add
+        path: /metadata/labels/elbv2.k8s.aws~1pod-readiness-gate-inject
+        value: enabled
 
 # ConfigMap(vetcore-aws-account)의 account_id 로 ECR 이미지 호스트 첫 세그먼트(<AWS_ACCOUNT_ID>)만 치환
 # (CI는 위 images[].newTag 만 커밋하고, 실제 계정 ID 는 클러스터 내부 Application kustomize.patches 로 1회 주입)

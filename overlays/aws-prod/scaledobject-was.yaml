@@ -22,9 +22,15 @@ spec:
       behavior:
         scaleDown:
           stabilizationWindowSeconds: 300
+        # 10일차 k6: 60초당 2파드 제한으로 30초 만에 2배 뛰는 부하를 못 따라감 -> 대기 0초, 30초마다 4개 또는 100% 중 큰 쪽
+        # 최대 파드 수(maxReplicaCount 10)는 그대로라 RDS 커넥션 상한(약 130)은 변하지 않음
         scaleUp:
-          stabilizationWindowSeconds: 60
+          stabilizationWindowSeconds: 0
+          selectPolicy: Max
           policies:
             - type: Pods
-              value: 2
-              periodSeconds: 60
+              value: 4
+              periodSeconds: 30
+            - type: Percent
+              value: 100
+              periodSeconds: 30
