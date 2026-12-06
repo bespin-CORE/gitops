@@ -29,6 +29,11 @@ kinesis:
 elasticsearch:
   enabled: false
 
+# 입력 메모리 버퍼 상한: 차트(0.2.1) 기본 5MB는 부하 시 입력이 자주 멈춰(지연, 로테이션 시 유실) 상향.
+# 컨테이너 limit 256Mi의 약 10%. 나머지는 필터 캐시·CloudWatch 전송 중 사본·순간 초과분 몫(클러스터 기동 후 kubectl top으로 실측 조정)
+input:
+  memBufLimit: 25MB
+
 # DaemonSet이므로 시스템 노드(ng-system Taint)와 Karpenter 앱 노드 모두에 배치
 tolerations:
   - operator: Exists

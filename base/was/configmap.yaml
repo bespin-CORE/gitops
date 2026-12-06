@@ -12,4 +12,5 @@ data:
   VETCORE_MAIL_BASE_URL: "https://bespin-core.cloud"
   VETCORE_MAIL_DOMAIN: ""
   TZ: "Asia/Seoul"
-  JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Seoul"
+  # -XX:+UseG1GC: CPU limit이 다시 낮아져도 SerialGC로 떨어지지 않도록 GC 고정
+  JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Seoul -XX:+UseG1GC"

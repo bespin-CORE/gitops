@@ -52,12 +52,14 @@ spec:
             - secretRef:
                 name: vetcore-redis
                 optional: true
+          # CPU limit 1000m이면 JVM이 프로세서 1개로 인식해 SerialGC를 선택(12/04 로컬 JDK 17 재현).
+          # 10일차 k6 800 RPS에서 WAS만 1000m 포화 -> request 1000m / limit 2000m로 상향(KEDA 60% 기준 = 600m)
           resources:
             requests:
-              cpu: "500m"
+              cpu: "1000m"
               memory: "1Gi"
             limits:
-              cpu: "1000m"
+              cpu: "2000m"
               memory: "1536Mi"
           startupProbe:
             httpGet:
