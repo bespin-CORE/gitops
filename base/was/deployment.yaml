@@ -67,15 +67,12 @@ spec:
               port: 8081
             failureThreshold: 30
             periodSeconds: 5
-          # timeoutSeconds 3(기본 1): k6 2차(12/07) 부하 중 Readiness 응답 0.7~1.8초로 1초 제한에서 정상 파드가 이탈.
-          #   3초에서 같은 조건 최대 처리량 +13.5%, 대상 5xx 약 절반(ramp-02 vs ramp-03). 멈춘 파드 제외는 최대 약 19초
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8081
             initialDelaySeconds: 10
             periodSeconds: 10
-            timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness

@@ -201,7 +201,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0) or vector(0)",
+              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0)",
               "legendFormat": "5xx",
               "datasource": {
                 "type": "prometheus"
@@ -269,7 +269,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m]))) or vector(0)",
+              "expr": "histogram_quantile(0.95, sum by (le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])))",
               "legendFormat": "P95",
               "datasource": {
                 "type": "prometheus"
@@ -733,7 +733,7 @@ data:
             },
             {
               "refId": "C",
-              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"}) - (count(kube_node_spec_taint{key=\"node-role\",value=\"system\"}) or vector(0))",
+              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"} unless on(node) kube_node_spec_taint{key=\"node-role\",value=\"system\"}) or vector(0)",
               "legendFormat": "Karpenter App 노드",
               "datasource": {
                 "type": "prometheus"
@@ -1576,8 +1576,8 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (method)(rate(spring_data_repository_invocations_seconds_sum{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) / (sum by (method)(rate(spring_data_repository_invocations_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0)",
-              "legendFormat": "{{method}}",
+              "expr": "sum by (repository, method)(rate(spring_data_repository_invocations_seconds_sum{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) / (sum by (repository, method)(rate(spring_data_repository_invocations_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0)",
+              "legendFormat": "{{repository}}.{{method}}",
               "datasource": {
                 "type": "prometheus"
               },

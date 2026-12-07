@@ -476,7 +476,7 @@ data:
           "options": {
             "reduceOptions": {
               "calcs": [
-                "lastNotNull"
+                "max"
               ],
               "fields": "",
               "values": false
@@ -634,7 +634,7 @@ data:
           "options": {
             "reduceOptions": {
               "calcs": [
-                "lastNotNull"
+                "max"
               ],
               "fields": "",
               "values": false
@@ -855,7 +855,7 @@ data:
               "statistic": "Sum",
               "period": "60",
               "matchExact": true,
-              "label": "RequestCount"
+              "label": "${PROP('Dim.LoadBalancer')} - RequestCount"
             },
             {
               "refId": "B",
@@ -874,7 +874,7 @@ data:
               "statistic": "p95",
               "period": "60",
               "matchExact": true,
-              "label": "TargetResponseTime p95"
+              "label": "${PROP('Dim.LoadBalancer')} - TargetResponseTime p95"
             }
           ],
           "fieldConfig": {
@@ -1618,7 +1618,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "1 - (sum(rate(mysql_global_status_innodb_buffer_pool_reads[5m])) / clamp_min(sum(rate(mysql_global_status_innodb_buffer_pool_read_requests[5m])), 1))",
+              "expr": "1 - (sum(rate(mysql_global_status_innodb_buffer_pool_reads[5m])) / (sum(rate(mysql_global_status_innodb_buffer_pool_read_requests[5m])) > 0))",
               "legendFormat": "버퍼풀 적중률",
               "datasource": {
                 "type": "prometheus"
