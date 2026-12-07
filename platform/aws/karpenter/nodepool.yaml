@@ -28,8 +28,8 @@ spec:
           operator: In
           values: ["m6i.large"]
   limits:
-    cpu: "24"
-    memory: "96Gi"
+    cpu: "32"
+    memory: "128Gi"
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 3m

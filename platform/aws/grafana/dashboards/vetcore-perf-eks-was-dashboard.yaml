@@ -784,8 +784,8 @@ data:
         {
           "id": 14,
           "type": "timeseries",
-          "title": "NodePool CPU 사용량 / 한도 (기준 24 Core · 대체지표)",
-          "description": "Karpenter ServiceMonitor 미활성 상태 대체지표: System taint 제외 App 노드 Allocatable CPU vs NodePool 한도(24)",
+          "title": "NodePool CPU 사용량 / 한도 (기준 32 Core · 대체지표)",
+          "description": "Karpenter ServiceMonitor 미활성 상태 대체지표: System taint 제외 App 노드 Capacity CPU vs NodePool 한도(32)",
           "datasource": {
             "type": "prometheus"
           },
@@ -798,8 +798,8 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(kube_node_status_allocatable{resource=\"cpu\"} unless on(node) kube_node_spec_taint{key=\"node-role\",value=\"system\"})",
-              "legendFormat": "App 노드 Allocatable CPU",
+              "expr": "sum(kube_node_status_capacity{resource=\"cpu\"} unless on(node) kube_node_spec_taint{key=\"node-role\",value=\"system\"})",
+              "legendFormat": "App 노드 Capacity CPU",
               "datasource": {
                 "type": "prometheus"
               },
@@ -839,7 +839,7 @@ data:
                   },
                   {
                     "color": "red",
-                    "value": 24
+                    "value": 32
                   }
                 ]
               },
