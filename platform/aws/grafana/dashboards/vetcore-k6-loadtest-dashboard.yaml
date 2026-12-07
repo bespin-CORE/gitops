@@ -218,7 +218,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0)",
+              "expr": "((sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0)) or (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) == 0)",
               "legendFormat": "5xx",
               "datasource": {
                 "type": "prometheus"
@@ -633,7 +633,7 @@ data:
             },
             {
               "refId": "E",
-              "expr": "sum(kube_pod_status_unschedulable{namespace=\"vetcore-prod\",condition=\"true\"}) or vector(0)",
+              "expr": "sum(kube_pod_status_unschedulable{namespace=\"vetcore-prod\"}) or vector(0)",
               "legendFormat": "Unschedulable Pods (노드 대기)",
               "datasource": {
                 "type": "prometheus"
