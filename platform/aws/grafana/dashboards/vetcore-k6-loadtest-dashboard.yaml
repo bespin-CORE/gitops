@@ -1,0 +1,1730 @@
+# Grafana 대시보드 ConfigMap (VetCore EKS k6 부하테스트 모니터링)
+# - sidecar.dashboards (label: grafana_dashboard="1", namespace: monitoring) 자동 수집 대상
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-vetcore-k6-loadtest
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: vetcore
+data:
+  vetcore-k6-loadtest.json: |-
+    {
+      "id": null,
+      "uid": "vetcore-k6-loadtest",
+      "title": "VetCore EKS k6 부하테스트 모니터링",
+      "description": "k6 부하테스트 시 EKS 오토스케일링(KEDA/HPA·Karpenter), Nginx/WAS 트래픽·지연, CPU Throttling/OOM, 노드 자원, HikariCP/RDS 병목을 실시간(5s) 추적하는 대시보드",
+      "tags": [
+        "vetcore",
+        "aws-eks",
+        "k6",
+        "loadtest"
+      ],
+      "schemaVersion": 40,
+      "version": 1,
+      "editable": true,
+      "graphTooltip": 1,
+      "time": {
+        "from": "now-30m",
+        "to": "now"
+      },
+      "refresh": "5s",
+      "timezone": "browser",
+      "links": [
+        {
+          "title": "운영 종합",
+          "url": "/d/vetcore-overview?${__url_time_range}",
+          "type": "link",
+          "icon": "dashboard"
+        },
+        {
+          "title": "APM 상세",
+          "url": "/d/vetcore-apm?${__url_time_range}",
+          "type": "link",
+          "icon": "bolt"
+        },
+        {
+          "title": "서비스 토폴로지",
+          "url": "/d/vetcore-topology?${__url_time_range}",
+          "type": "link",
+          "icon": "cloud"
+        }
+      ],
+      "templating": {
+        "list": []
+      },
+      "annotations": {
+        "list": []
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "1. 부하테스트 핵심 KPI (실시간 1분 기준)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Web 유입량 (Nginx RPS)",
+          "description": "Nginx Ingress/Web 진입 요청량(1m rate). KEDA Web 스케일 기준: 파드당 100 RPS",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[1m])) or vector(0)",
+              "legendFormat": "rps",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "서비스 토폴로지로 이동",
+                  "url": "/d/vetcore-topology?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "WAS 처리량 (Spring RPS)",
+          "description": "Spring Boot WAS 처리 요청량(1m rate)",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 4,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) or vector(0)",
+              "legendFormat": "rps",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "WAS 5xx 에러율",
+          "description": "부하 중 서버 에러(5xx) 비율. 1% 이상 주의, 5% 이상 장애",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0) or vector(0)",
+              "legendFormat": "5xx",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.01
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.05
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "decimals": 2
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "WAS 평균 응답시간",
+          "description": "WAS 전체 요청 1분 평균 응답시간",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(http_server_requests_seconds_sum{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0) or vector(0)",
+              "legendFormat": "avg",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.3
+                  },
+                  {
+                    "color": "red",
+                    "value": 1.0
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Ready 앱 파드 (Web+WAS)",
+          "description": "vetcore-web(최소 2~6) + vetcore-was(최소 2~10) Ready 파드 합계",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(kube_pod_status_ready{namespace=\"vetcore-prod\",pod=~\"vetcore-(web|was)-.*\",condition=\"true\"}) or vector(0)",
+              "legendFormat": "pods",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 4
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ],
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "Ready EKS 노드 수",
+          "description": "Karpenter 자동 확장 포함 EKS Ready 노드 수",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 20,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"}) or vector(0)",
+              "legendFormat": "nodes",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 2
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "운영 종합 대시보드로 이동",
+                  "url": "/d/vetcore-overview?${__url_time_range}"
+                }
+              ],
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 8,
+          "type": "row",
+          "title": "2. 오토스케일링 검증 (KEDA · HPA · Karpenter 노드 확장)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 5,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "KEDA / HPA 레플리카 추이 (Web · WAS)",
+          "description": "KEDA가 생성한 HPA의 current/desired/max 레플리카 변화 (Web 2~6, WAS 2~10)",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"vetcore-prod\"}",
+              "legendFormat": "{{horizontalpodautoscaler}} current",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"vetcore-prod\"}",
+              "legendFormat": "{{horizontalpodautoscaler}} desired",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "kube_horizontalpodautoscaler_spec_max_replicas{namespace=\"vetcore-prod\"}",
+              "legendFormat": "{{horizontalpodautoscaler}} max",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "EKS 노드 및 앱 파드 스케일링 추이 (Pending 감시)",
+          "description": "부하 증가 시 Pending Pods가 뜬 뒤 Karpenter가 Ready Nodes를 늘려 해소하는 타이밍 확인",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 6,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
+              "legendFormat": "Ready Nodes",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(kube_pod_status_ready{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\",condition=\"true\"})",
+              "legendFormat": "Web Ready Pods",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "sum(kube_pod_status_ready{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",condition=\"true\"})",
+              "legendFormat": "WAS Ready Pods",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "D",
+              "expr": "sum(kube_pod_status_phase{namespace=\"vetcore-prod\",phase=\"Pending\"}) or vector(0)",
+              "legendFormat": "Pending Pods (노드 대기)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "Web KEDA 트리거: 파드당 Nginx RPS (임계치 100 RPS)",
+          "description": "scaledobject-web.yaml 기준: 파드당 100 RPS 초과 시 스케일아웃 트리거",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 14,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[1m])) / clamp_min(sum(kube_pod_status_ready{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\",condition=\"true\"}), 1)",
+              "legendFormat": "파드당 평균 RPS",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (pod)(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[1m]))",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 100
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "WAS KEDA 트리거: CPU Request 대비 사용률 (임계치 60%)",
+          "description": "scaledobject-was.yaml 기준: CPU Utilization 60% 초과 시 스케일아웃 트리거",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 14,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod)(rate(container_cpu_usage_seconds_total{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",container!=\"\",container!=\"POD\"}[1m])) / sum by (pod)(kube_pod_container_resource_requests{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",resource=\"cpu\"})",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.6
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 13,
+          "type": "row",
+          "title": "3. 트래픽 · 응답시간 · 에러 분석 (Nginx → WAS)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 21,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "요청량 추이 (Nginx 전체 vs WAS 상태코드별)",
+          "description": "Nginx 유입량과 WAS 상태코드별(200/4xx/5xx) 처리량 비교",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 22,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(nginx_http_requests_total{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"}[1m]))",
+              "legendFormat": "Nginx Total",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (status)(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m]))",
+              "legendFormat": "WAS {{status}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 15,
+          "type": "timeseries",
+          "title": "WAS 응답시간 (P95 · P99 · 평균 · 최대)",
+          "description": "P95/P99는 app#30(HTTP Histogram 버킷) 머지 후 표시됩니다.",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 22,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])))",
+              "legendFormat": "P95",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "histogram_quantile(0.99, sum by (le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])))",
+              "legendFormat": "P99",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "sum(rate(http_server_requests_seconds_sum{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}[1m])) > 0)",
+              "legendFormat": "평균",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "D",
+              "expr": "max(http_server_requests_seconds_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "legendFormat": "최대",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 16,
+          "type": "timeseries",
+          "title": "동시 처리 요청 / 커넥션 (Active)",
+          "description": "k6 VU 증가에 따른 Nginx 동시 커넥션 및 WAS 처리 중 요청 수",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 22,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(nginx_connections_active{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"})",
+              "legendFormat": "Nginx Active",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(nginx_connections_writing{namespace=\"vetcore-prod\",pod=~\"vetcore-web-.*\"})",
+              "legendFormat": "Nginx Writing",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "sum(http_server_requests_active_seconds_active_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "legendFormat": "WAS Active 요청",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 17,
+          "type": "row",
+          "title": "4. 컨테이너 리소스 한계점 (CPU Throttling · Memory · OOM)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 30,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 18,
+          "type": "timeseries",
+          "title": "컨테이너 CPU Throttling 비율 (%)",
+          "description": "CPU Limit에 막혀 지연이 발생하는 비율. 10~25% 이상이면 응답시간 급증 원인",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 31,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod)(rate(container_cpu_cfs_throttled_periods_total{namespace=\"vetcore-prod\",container!=\"\",container!=\"POD\"}[1m])) / clamp_min(sum by (pod)(rate(container_cpu_cfs_periods_total{namespace=\"vetcore-prod\",container!=\"\",container!=\"POD\"}[1m])), 0.001)",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.1
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.25
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 19,
+          "type": "timeseries",
+          "title": "파드별 메모리 사용량 (Working Set)",
+          "description": "OOMKilled 기준이 되는 컨테이너 Working Set 메모리 사용량",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 31,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod)(container_memory_working_set_bytes{namespace=\"vetcore-prod\",container!=\"\",container!=\"POD\"})",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 20,
+          "type": "timeseries",
+          "title": "컨테이너 재시작 & OOMKilled 감지",
+          "description": "부하 중 크래시 루프 또는 메모리 초과(OOMKilled) 발생 여부",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 31,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod)(increase(kube_pod_container_status_restarts_total{namespace=\"vetcore-prod\"}[5m]))",
+              "legendFormat": "{{pod}} 재시작(5m)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (pod)(kube_pod_container_status_last_terminated_reason{namespace=\"vetcore-prod\",reason=\"OOMKilled\"})",
+              "legendFormat": "{{pod}} OOMKilled",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 21,
+          "type": "row",
+          "title": "5. EKS 노드 인프라 자원 (Node Exporter)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 39,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 22,
+          "type": "timeseries",
+          "title": "노드별 CPU 사용률 (%)",
+          "description": "EKS 워커 노드별 전체 CPU 사용률",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 40,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - avg by (instance)(rate(node_cpu_seconds_total{mode=\"idle\"}[1m]))",
+              "legendFormat": "{{instance}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.75
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.85
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 23,
+          "type": "timeseries",
+          "title": "노드별 메모리 사용률 (%)",
+          "description": "EKS 워커 노드별 가용 메모리 기준 사용률",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 40,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+              "legendFormat": "{{instance}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.8
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.9
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 24,
+          "type": "timeseries",
+          "title": "노드별 네트워크 송수신 (Rx / Tx)",
+          "description": "노드 주 네트워크 인터페이스(eth*/ens*) 기준 송수신 트래픽",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 40,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (instance)(rate(node_network_receive_bytes_total{device=~\"eth.*|ens.*\"}[1m]))",
+              "legendFormat": "{{instance}} Rx",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (instance)(rate(node_network_transmit_bytes_total{device=~\"eth.*|ens.*\"}[1m]))",
+              "legendFormat": "{{instance}} Tx",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 25,
+          "type": "row",
+          "title": "6. DB 커넥션 풀 & RDS MySQL 병목 (HikariCP → RDS)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 48,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 26,
+          "type": "timeseries",
+          "title": "WAS HikariCP 커넥션 풀 (Active / Pending / Max)",
+          "description": "Pending이 0보다 크면 DB 커넥션 풀 고갈로 요청이 대기 중임을 의미",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 49,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(hikaricp_connections_active{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "legendFormat": "Active",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(hikaricp_connections_pending{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "legendFormat": "Pending (대기=병목)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "sum(hikaricp_connections_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"})",
+              "legendFormat": "Total Max (파드 합계)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "links": [
+                {
+                  "title": "APM 상세 대시보드로 이동",
+                  "url": "/d/vetcore-apm?${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 27,
+          "type": "timeseries",
+          "title": "RDS MySQL 커넥션 (Connected / Running / max_connections)",
+          "description": "WAS 스케일아웃(최대 10 파드) 시 RDS max_connections 한계 도달 여부 실측",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 49,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(mysql_global_status_threads_connected)",
+              "legendFormat": "Connected",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(mysql_global_status_threads_running)",
+              "legendFormat": "Running",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "max(mysql_global_variables_max_connections)",
+              "legendFormat": "max_connections",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 28,
+          "type": "timeseries",
+          "title": "RDS MySQL QPS & Slow Queries",
+          "description": "부하 중 DB 초당 쿼리 처리량(QPS) 및 슬로우 쿼리 발생 추이",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 49,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(mysql_global_status_queries[1m]))",
+              "legendFormat": "QPS",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(rate(mysql_global_status_slow_queries[1m]))",
+              "legendFormat": "Slow Queries/s",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        }
+      ]
+    }

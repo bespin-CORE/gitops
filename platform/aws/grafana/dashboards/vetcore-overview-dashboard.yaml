@@ -779,7 +779,7 @@ data:
           "id": 13,
           "type": "timeseries",
           "title": "Deployment/Rollout Ready 레플리카",
-          "description": "Argo Rollouts 대상은 kube_deployment 지표가 없을 수 있음 (상단 Running 파드 수 참고)",
+          "description": "WEB(Deployment)과 WAS(Argo Rollout -> ReplicaSet 합산) Ready·Desired 레플리카 수",
           "datasource": {
             "type": "prometheus"
           },
@@ -792,8 +792,8 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "kube_deployment_status_replicas_ready{namespace=\"vetcore-prod\"}",
-              "legendFormat": "{{deployment}} ready",
+              "expr": "kube_deployment_status_replicas_ready{namespace=\"vetcore-prod\", deployment=\"vetcore-web\"}",
+              "legendFormat": "vetcore-web ready",
               "datasource": {
                 "type": "prometheus"
               },
@@ -802,8 +802,28 @@ data:
             },
             {
               "refId": "B",
-              "expr": "kube_deployment_spec_replicas{namespace=\"vetcore-prod\"}",
-              "legendFormat": "{{deployment}} desired",
+              "expr": "kube_deployment_spec_replicas{namespace=\"vetcore-prod\", deployment=\"vetcore-web\"}",
+              "legendFormat": "vetcore-web desired",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "sum(kube_replicaset_status_ready_replicas{namespace=\"vetcore-prod\", replicaset=~\"vetcore-was-.*\"})",
+              "legendFormat": "vetcore-was ready",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "D",
+              "expr": "sum(kube_replicaset_spec_replicas{namespace=\"vetcore-prod\", replicaset=~\"vetcore-was-.*\"})",
+              "legendFormat": "vetcore-was desired",
               "datasource": {
                 "type": "prometheus"
               },

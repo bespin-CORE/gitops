@@ -1,0 +1,2309 @@
+# Grafana 대시보드 ConfigMap (VetCore AWS 인프라 · Edge & Data)
+# - sidecar.dashboards (label: grafana_dashboard="1", namespace: monitoring) 자동 수집 대상
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-vetcore-perf-aws-edge-data
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: vetcore
+data:
+  vetcore-perf-aws-edge-data.json: |-
+    {
+      "id": null,
+      "uid": "vetcore-perf-aws-edge-data",
+      "title": "VetCore AWS 인프라 · Edge & Data",
+      "description": "성능테스트용 AWS Edge(CloudFront us-east-1 · ALB/ops ALB · NAT) + Data(RDS · mysqld_exporter · Valkey) 대시보드",
+      "tags": [
+        "vetcore",
+        "perf-test",
+        "aws",
+        "edge",
+        "rds",
+        "valkey"
+      ],
+      "schemaVersion": 40,
+      "version": 1,
+      "editable": true,
+      "graphTooltip": 1,
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "refresh": "30s",
+      "timezone": "browser",
+      "links": [
+        {
+          "title": "성능테스트 · EKS & WAS 대시보드",
+          "url": "/d/vetcore-perf-eks-was?${__url_time_range}",
+          "type": "link",
+          "icon": "bolt",
+          "targetBlank": false
+        }
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "cf_dist",
+            "label": "CloudFront",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "Requests",
+              "dimensionKey": "DistributionId"
+            },
+            "refresh": 1,
+            "multi": false,
+            "includeAll": false,
+            "sort": 1
+          },
+          {
+            "name": "alb",
+            "label": "ALB (App / ops)",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "RequestCount",
+              "dimensionKey": "LoadBalancer"
+            },
+            "refresh": 1,
+            "multi": true,
+            "includeAll": false,
+            "sort": 1
+          },
+          {
+            "name": "nat_gw",
+            "label": "NAT Gateway",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "ap-northeast-2",
+              "namespace": "AWS/NATGateway",
+              "metricName": "ActiveConnectionCount",
+              "dimensionKey": "NatGatewayId"
+            },
+            "refresh": 1,
+            "multi": true,
+            "includeAll": true,
+            "sort": 1,
+            "allValue": "*"
+          },
+          {
+            "name": "rds_id",
+            "label": "RDS 인스턴스",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "CPUUtilization",
+              "dimensionKey": "DBInstanceIdentifier"
+            },
+            "refresh": 1,
+            "multi": false,
+            "includeAll": false,
+            "sort": 1
+          },
+          {
+            "name": "valkey_id",
+            "label": "Valkey 클러스터",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "CPUUtilization",
+              "dimensionKey": "CacheClusterId"
+            },
+            "refresh": 1,
+            "multi": false,
+            "includeAll": false,
+            "sort": 1
+          }
+        ]
+      },
+      "annotations": {
+        "list": []
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "① Edge · Network · DB · Valkey 핵심 KPI",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "CloudFront 5xx 에러율 (us-east-1)",
+          "description": "알람 #2 기준: CloudFront 5xxErrorRate > 5% (공지 페이지 전환 확인)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "5xxErrorRate",
+              "dimensions": {
+                "DistributionId": "$cf_dist",
+                "Region": "Global"
+              },
+              "statistic": "Average",
+              "period": "300",
+              "matchExact": true,
+              "label": "5xx %"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 5
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "decimals": 2,
+              "noValue": "0%"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "ALB UnHealthy 타깃 수",
+          "description": "알람 #3 기준: UnHealthyHostCount >= 1 (5분 지속 시 타깃 이상)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 4,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "UnHealthyHostCount",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "UnHealthy"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "성능테스트 · EKS & WAS로 이동",
+                  "url": "/d/vetcore-perf-eks-was?${__url_time_range}"
+                }
+              ],
+              "decimals": 0,
+              "noValue": "0"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "ALB TargetResponseTime (p95)",
+          "description": "결과 보고용 핵심 지표: ALB 기준 TargetResponseTime p95",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "TargetResponseTime",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "p95",
+              "period": "60",
+              "matchExact": true,
+              "label": "p95"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.5
+                  },
+                  {
+                    "color": "red",
+                    "value": 1.5
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "NAT 에러 · 패킷 드롭",
+          "description": "부하 중에도 에러·드롭 0 유지 필수",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/NATGateway",
+              "metricName": "ErrorPortAllocation",
+              "dimensions": {
+                "NatGatewayId": "$nat_gw"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "PortAllocErr"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/NATGateway",
+              "metricName": "PacketsDropCount",
+              "dimensions": {
+                "NatGatewayId": "$nat_gw"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "PacketsDrop"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "decimals": 0,
+              "noValue": "0"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "RDS 커넥션 수 (120 / 500)",
+          "description": "Warning 120(알람 #9) / Critical 500(파드 수 × 풀 크기 상한)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "DatabaseConnections",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": true,
+              "label": "Connections"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 120
+                  },
+                  {
+                    "color": "red",
+                    "value": 500
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "links": [
+                {
+                  "title": "성능테스트 · EKS & WAS로 이동",
+                  "url": "/d/vetcore-perf-eks-was?${__url_time_range}"
+                }
+              ],
+              "decimals": 0,
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "Valkey Evictions (0 유지)",
+          "description": "0 유지 필수. 1 이상 발생 시 세션 유실(테스트 실패)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 20,
+            "y": 1,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "Evictions",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "Evictions"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "decimals": 0,
+              "noValue": "0"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 8,
+          "type": "row",
+          "title": "② Edge & Network (CloudFront us-east-1 · ALB / ops ALB · NAT Gateway)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 5,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "CloudFront 요청량 (Requests · us-east-1)",
+          "description": "CloudFront 5분 주기 요청 수 (트래픽 발생 후 최대 5분 지연 표시)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 6,
+            "w": 6,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "Requests",
+              "dimensions": {
+                "DistributionId": "$cf_dist",
+                "Region": "Global"
+              },
+              "statistic": "Sum",
+              "period": "300",
+              "matchExact": true,
+              "label": "Requests"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "CloudFront 4xx / 5xx 에러율 (% · us-east-1)",
+          "description": "5xx는 공지 페이지 장애 테스트 때만 상승해야 정상",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 6,
+            "w": 6,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "4xxErrorRate",
+              "dimensions": {
+                "DistributionId": "$cf_dist",
+                "Region": "Global"
+              },
+              "statistic": "Average",
+              "period": "300",
+              "matchExact": true,
+              "label": "4xxErrorRate"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "5xxErrorRate",
+              "dimensions": {
+                "DistributionId": "$cf_dist",
+                "Region": "Global"
+              },
+              "statistic": "Average",
+              "period": "300",
+              "matchExact": true,
+              "label": "5xxErrorRate"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 5
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "ALB 요청량 (RequestCount) & TargetResponseTime (p95)",
+          "description": "상단 ALB 드롭다운에서 App ALB / ops ALB 선택 또는 동시 비교 가능",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 6,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "RequestCount",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "RequestCount"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "TargetResponseTime",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "p95",
+              "period": "60",
+              "matchExact": true,
+              "label": "TargetResponseTime p95"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*p95.*"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "ALB 5xx 에러 (ELB vs Target) & 타깃 상태",
+          "description": "ELB 5xx = LB/타깃 없음, Target 5xx = 앱 문제. 파드 장애 시 HealthyHostCount 회복 시간 측정",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 13,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HTTPCode_ELB_5XX_Count",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "ELB 5xx (LB/타깃 없음)"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HTTPCode_Target_5XX_Count",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "Target 5xx (앱 문제)"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HealthyHostCount",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Minimum",
+              "period": "60",
+              "matchExact": false,
+              "label": "HealthyHostCount"
+            },
+            {
+              "refId": "D",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "UnHealthyHostCount",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "UnHealthyHostCount"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "NAT Gateway 활성 연결 & 에러 · 패킷 드롭",
+          "description": "부하 중 ErrorPortAllocation 및 PacketsDropCount가 0인지 확인",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 13,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/NATGateway",
+              "metricName": "ActiveConnectionCount",
+              "dimensions": {
+                "NatGatewayId": "$nat_gw"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "ActiveConnections"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/NATGateway",
+              "metricName": "ErrorPortAllocation",
+              "dimensions": {
+                "NatGatewayId": "$nat_gw"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "ErrorPortAllocation"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/NATGateway",
+              "metricName": "PacketsDropCount",
+              "dimensions": {
+                "NatGatewayId": "$nat_gw"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "PacketsDropCount"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 14,
+          "type": "row",
+          "title": "③ RDS MySQL (CloudWatch 인프라 + mysqld_exporter DB 내부)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 20,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 15,
+          "type": "timeseries",
+          "title": "RDS CPU 사용률 (%)",
+          "description": "RDS 인스턴스 CPU 사용률",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 21,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "CPUUtilization",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "CPUUtilization"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 70
+                  },
+                  {
+                    "color": "red",
+                    "value": 85
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 16,
+          "type": "timeseries",
+          "title": "RDS 커넥션 수 (Warning 120 / Critical 500)",
+          "description": "파드 수 × HikariCP 풀 크기가 기준(Warning 120 / Critical 500) 이내인지 검증",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 21,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "DatabaseConnections",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "DatabaseConnections"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 120
+                  },
+                  {
+                    "color": "red",
+                    "value": 500
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 17,
+          "type": "timeseries",
+          "title": "RDS Read / Write IOPS (기준 3,000) & DiskQueueDepth",
+          "description": "gp3 기본 3,000 IOPS 도달 여부 및 디스크 대기열(DiskQueueDepth) 누적 확인",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 21,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "ReadIOPS",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "ReadIOPS"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "WriteIOPS",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "WriteIOPS"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "DiskQueueDepth",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "DiskQueueDepth"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "iops",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 3000
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*DiskQueueDepth.*"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 18,
+          "type": "timeseries",
+          "title": "RDS Read / Write Latency",
+          "description": "RDS 스토리지 읽기/쓰기 지연시간",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 28,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "ReadLatency",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "ReadLatency"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "WriteLatency",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "WriteLatency"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 19,
+          "type": "timeseries",
+          "title": "RDS 가용 메모리 (FreeableMemory)",
+          "description": "메모리 부족으로 디스크 읽기가 증가하지 않는지 확인",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 28,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/RDS",
+              "metricName": "FreeableMemory",
+              "dimensions": {
+                "DBInstanceIdentifier": "$rds_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "FreeableMemory"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 20,
+          "type": "timeseries",
+          "title": "MySQL InnoDB 버퍼풀 적중률 (%) — mysqld_exporter",
+          "description": "99% 이상 유지 권장. 하락 시 메모리 부족으로 디스크 I/O 증가 의미",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 28,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - (sum(rate(mysql_global_status_innodb_buffer_pool_reads[5m])) / clamp_min(sum(rate(mysql_global_status_innodb_buffer_pool_read_requests[5m])), 1))",
+              "legendFormat": "버퍼풀 적중률",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.95
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.99
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 21,
+          "type": "timeseries",
+          "title": "MySQL Threads_running & Slow Queries — mysqld_exporter",
+          "description": "동시 실행 스레드 급증 및 슬로우 쿼리 발생 시점 추적 (테스트 후 slowquery 로그 분석)",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 35,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(mysql_global_status_threads_running)",
+              "legendFormat": "Threads_running",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(rate(mysql_global_status_slow_queries[1m]))",
+              "legendFormat": "Slow_queries/s",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 22,
+          "type": "timeseries",
+          "title": "MySQL InnoDB Row Lock Waits — mysqld_exporter",
+          "description": "트랜잭션 락 경합(Row Lock Waits) 발생 여부 확인",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 35,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(mysql_global_status_innodb_row_lock_waits[1m]))",
+              "legendFormat": "row_lock_waits/s",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(mysql_global_status_innodb_row_lock_current_waits)",
+              "legendFormat": "current_lock_waits",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 23,
+          "type": "row",
+          "title": "④ ElastiCache Valkey (CPU · 크레딧 · 메모리 · Evictions · 지연)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 42,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 24,
+          "type": "timeseries",
+          "title": "Valkey CPU 사용률 (호스트 50% = 엔진 포화)",
+          "description": "호스트 기준 50% 도달 시 단일 스레드 Valkey 엔진 포화",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 43,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "CPUUtilization",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "CPUUtilization"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 40
+                  },
+                  {
+                    "color": "red",
+                    "value": 50
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 25,
+          "type": "timeseries",
+          "title": "Valkey CPU 크레딧 잔액 (감소 속도 확인)",
+          "description": "부하 중 크레딧 감소 속도로 지속 가능 시간 계산 (바닥나면 크레딧 알람 추가 검토)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 43,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "CPUCreditBalance",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Minimum",
+              "period": "60",
+              "matchExact": false,
+              "label": "CPUCreditBalance"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 20
+                  },
+                  {
+                    "color": "green",
+                    "value": 50
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 26,
+          "type": "timeseries",
+          "title": "Valkey 메모리 사용률 (알람 기준 80%)",
+          "description": "CurrItems와 비교해 세션 1개당 메모리 및 수용 가능 동시 세션 수 산출",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 43,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "DatabaseMemoryUsagePercentage",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "MemoryUsage %"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 70
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 27,
+          "type": "timeseries",
+          "title": "Valkey Evictions (0 유지) & CurrItems (세션 수)",
+          "description": "Evictions >= 1이면 메모리 초과로 세션 강제 퇴출 발생(실패)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 50,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "Evictions",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": false,
+              "label": "Evictions (0 유지)"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "CurrItems",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "CurrItems (저장 키/세션)"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*CurrItems.*"
+                },
+                "properties": [
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 28,
+          "type": "timeseries",
+          "title": "Valkey 동시 연결 수 (CurrConnections)",
+          "description": "WAS 파드 확장 시 Valkey 연결 수 안정성 확인",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 50,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "CurrConnections",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": false,
+              "label": "CurrConnections"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 29,
+          "type": "timeseries",
+          "title": "Valkey 명령 지연 (Get / Set Latency)",
+          "description": "세션 조회(Get) 및 저장(Set) 명령 지연시간(마이크로초)",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 50,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "GetTypeCmdsLatency",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "GetTypeCmdsLatency"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ElastiCache",
+              "metricName": "SetTypeCmdsLatency",
+              "dimensions": {
+                "CacheClusterId": "$valkey_id"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": false,
+              "label": "SetTypeCmdsLatency"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "µs",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 12,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        }
+      ]
+    }

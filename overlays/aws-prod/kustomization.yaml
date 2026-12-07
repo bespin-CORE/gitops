@@ -85,6 +85,18 @@ patches:
                   labelSelector:
                     matchLabels:
                       app: vetcore-was
+  # Hikari 풀 20(앱 기본 10) + 예약/취소 벌크헤드 12(조회 최소 8 보장):
+  #   연결 예산: WAS 최대 10 x 20 = 200 <= RDS(db.m6i.large) max_connections 633. GCP(Cloud SQL)는 용량 확인 전이라 aws-prod만 적용
+  - target:
+      kind: ConfigMap
+      name: vetcore-was-config
+    patch: |-
+      - op: add
+        path: /data/HIKARI_MAX_POOL_SIZE
+        value: "20"
+      - op: add
+        path: /data/VETCORE_RESERVATION_MAX_CONCURRENT
+        value: "12"
   # Pod Readiness Gate(5회차 멘토링): ALB(target-type: ip) 대상이 healthy가 된 뒤에만 WEB 파드를 Ready 처리
   #   라벨 적용 이후 새로 생성되는 파드에만 주입되므로 반영 후 vetcore-web 재시작 필요
   - target:
