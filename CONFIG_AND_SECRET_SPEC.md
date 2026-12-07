@@ -29,7 +29,8 @@
 
 | 환경변수 키 | 앱 내 기본값 | 용도 및 조정 시점 |
 | :--- | :--- | :--- |
-| `HIKARI_MAX_POOL_SIZE` | `10` | 파드당 HikariCP 최대 커넥션 수 (`db.m6i.large` 2 vCPU 기준. JMeter 실측 후 조정) |
+| `HIKARI_MAX_POOL_SIZE` | `10` (aws-prod `20`) | 파드당 HikariCP 최대 커넥션 수. aws-prod는 k6 2차 실측으로 `20`(`overlays/aws-prod/kustomization.yaml` 패치, 평시 최대 10 x 20 = 200, 카나리 25% 서지 최대 13 x 20 = 260 <= RDS `max_connections` 633). gcp-prod는 Cloud SQL 용량 확인 전까지 앱 기본 `10` |
+| `VETCORE_RESERVATION_MAX_CONCURRENT` | `12` | 파드당 예약·취소·변경 동시 실행 벌크헤드 상한. **`ReservationBulkhead`가 포함된 `app` 릴리스 배포 후부터** aws-prod 풀 `20` 중 조회용 커넥션 8개 보호 및 초과 시 `HTTP 429`가 동작함 (`0`이면 비활성화, 해당 `app` 릴리스 배포 전까지는 미적용) |
 | `HIKARI_MIN_IDLE` | `10` | 파드당 최소 유휴 커넥션 수 (고정 풀 유지) |
 | `HIKARI_CONNECTION_TIMEOUT` | `3000` | 커넥션 획득 대기 상한(ms). 3초 빠른 실패로 Tomcat 스레드 고갈 방지 |
 | `HIKARI_VALIDATION_TIMEOUT` | `2000` | 커넥션 유효성 검증 타임아웃(ms, `connection-timeout` 미만 유지) |

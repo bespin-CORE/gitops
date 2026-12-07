@@ -12,7 +12,7 @@
 | `values.yaml` | 데이터소스 2개, 대시보드 sidecar, 관리자 계정 Secret 참조, 가입 금지, 시스템 노드, memory limit 512Mi |
 | `externalsecret.yaml` | `vetcore/prod/grafana` → Secret `vetcore-grafana-admin` (`admin-user`, `admin-password`) |
 | `ingress.yaml` | 운영 전용 내부 ALB `vetcore-aws-prod-pri-cmn-alb-ops` (group `vetcore-ops`, order 100). Argo CD 와 같은 ALB |
-| `dashboards/*.yaml` | 대시보드 ConfigMap 3개 (라벨 `grafana_dashboard: "1"`) |
+| `dashboards/*.yaml` | 대시보드 ConfigMap 6개 (라벨 `grafana_dashboard: "1"`) |
 
 ## 데이터소스
 
@@ -25,9 +25,12 @@
 
 | 파일 | 제목 | 내용 |
 | --- | --- | --- |
-| `vetcore-overview-dashboard.yaml` | VetCore AWS 운영 종합 | 노드·파드, WEB, WAS, RDS |
-| `vetcore-apm-dashboard.yaml` | VetCore Spring Boot APM 상세 | HTTP·JPA·HikariCP·JVM·로그 |
+| `vetcore-overview-dashboard.yaml` | VetCore AWS 운영 종합 | 노드·파드, WEB, WAS(Rollout ReplicaSet 포함), RDS |
+| `vetcore-apm-dashboard.yaml` | VetCore Spring Boot APM 상세 | HTTP·히트맵·Apdex·P95/P99·JPA·HikariCP·JVM·CloudWatch 로그 |
 | `vetcore-topology-dashboard.yaml` | VetCore 실시간 서비스 토폴로지 | CloudFront → ALB → WEB → WAS → RDS 흐름 |
+| `vetcore-k6-loadtest-dashboard.yaml` | VetCore EKS k6 부하테스트 모니터링 | k6 RPS·지연·에러·예약 결과 및 WAS/RDS 상관관계 |
+| `vetcore-perf-aws-edge-data-dashboard.yaml` | VetCore AWS 인프라 · Edge & Data | CloudFront·ALB·RDS·Valkey 성능 지표 |
+| `vetcore-perf-eks-was-dashboard.yaml` | VetCore 성능테스트 · EKS & WAS | EKS 노드·파드·WAS JVM·HikariCP 상세 |
 
 새 대시보드는 같은 형식의 ConfigMap 을 `dashboards/` 에 추가하면 sidecar 가 자동으로 불러옵니다 (`monitoring` 네임스페이스만 봄).
 

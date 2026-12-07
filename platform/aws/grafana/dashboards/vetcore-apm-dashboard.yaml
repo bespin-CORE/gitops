@@ -99,7 +99,7 @@ data:
         {
           "id": 1,
           "type": "row",
-          "title": "HTTP 요청 개요 ($uri)",
+          "title": "WhaTap 핵심 현황",
           "collapsed": false,
           "gridPos": {
             "x": 0,
@@ -111,6 +111,666 @@ data:
         },
         {
           "id": 2,
+          "type": "alertlist",
+          "title": "실시간 경보 현황 (Firing Alerts)",
+          "description": "Grafana Alerting 활성(firing/pending) 경보 목록",
+          "gridPos": {
+            "x": 0,
+            "y": 1,
+            "w": 8,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "viewMode": "list",
+            "groupMode": "default",
+            "groupBy": [],
+            "maxItems": 20,
+            "sortOrder": 1,
+            "dashboardAlerts": false,
+            "alertName": "",
+            "alertInstanceLabelFilter": "",
+            "folder": null,
+            "stateFilter": {
+              "firing": true,
+              "pending": true,
+              "noData": false,
+              "normal": false,
+              "error": true
+            }
+          }
+        },
+        {
+          "id": 3,
+          "type": "bargauge",
+          "title": "액티브 상태 (Active Status)",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 1,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(http_server_requests_active_seconds_active_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}) or vector(0)",
+              "legendFormat": "HTTP Active",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum(hikaricp_connections_active{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\"}) or vector(0)",
+              "legendFormat": "HikariCP Active",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            },
+            {
+              "refId": "C",
+              "expr": "sum(jvm_threads_states_threads{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",state=\"runnable\"}) or vector(0)",
+              "legendFormat": "JVM Runnable",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            },
+            {
+              "refId": "D",
+              "expr": "sum(jvm_threads_states_threads{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",state=\"blocked\"}) or vector(0)",
+              "legendFormat": "JVM Blocked",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 50
+                  },
+                  {
+                    "color": "red",
+                    "value": 200
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "JVM Blocked"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        },
+                        {
+                          "color": "red",
+                          "value": 10
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "lcd",
+            "showUnfilled": true,
+            "valueMode": "color",
+            "namePlacement": "left",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 4,
+          "type": "piechart",
+          "title": "응답 구간 분포 (Response Band)",
+          "description": "선택 기간($__range) 요청을 http_server_requests_seconds_bucket le=0.5 / le=2.0 경계로 분류",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 1,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"0.5\"}[$__range]))",
+              "legendFormat": "Normal (≤500ms)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum(increase(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"2.0\"}[$__range])) - sum(increase(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"0.5\"}[$__range]))",
+              "legendFormat": "Slow (500ms~2s)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            },
+            {
+              "refId": "C",
+              "expr": "sum(increase(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"+Inf\"}[$__range])) - sum(increase(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"2.0\"}[$__range]))",
+              "legendFormat": "Very Slow (>2s)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": false,
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Normal (≤500ms)"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Slow (500ms~2s)"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Very Slow (>2s)"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "pieType": "donut",
+            "displayLabels": [
+              "percent"
+            ],
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "values": [
+                "value",
+                "percent"
+              ]
+            },
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "type": "row",
+          "title": "히트맵 & Apdex & 전일 대비 TPS ($uri)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 9,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 6,
+          "type": "heatmap",
+          "title": "응답시간 히트맵 (Response Time Heatmap)",
+          "description": "SLO 버킷(100ms~5s) 기준 응답시간 분포. 드래그 줌인 시 하단 CloudWatch 로그 동기화, 셀/링크 클릭 시 Explore 이동",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 10,
+            "w": 8,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (le) (increase(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[$__rate_interval]))",
+              "legendFormat": "{{le}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false,
+              "format": "heatmap"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "links": [
+                {
+                  "title": "CloudWatch: 해당 시간대 WAS 전체 로그 보기",
+                  "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22CloudWatch%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22queryMode%22%3A%22Logs%22%2C%22region%22%3A%22ap-northeast-2%22%2C%22logGroups%22%3A%5B%7B%22arn%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%2C%22name%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%7D%5D%2C%22expression%22%3A%22fields%20%40timestamp%2C%20%40logStream%2C%20%40message%20%7C%20filter%20%40logStream%20like%20%2Fvetcore-was%2F%20%7C%20sort%20%40timestamp%20desc%20%7C%20limit%20200%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D",
+                  "targetBlank": true
+                },
+                {
+                  "title": "CloudWatch: 해당 시간대 ERROR/WARN 로그만 보기",
+                  "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22CloudWatch%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22queryMode%22%3A%22Logs%22%2C%22region%22%3A%22ap-northeast-2%22%2C%22logGroups%22%3A%5B%7B%22arn%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%2C%22name%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%7D%5D%2C%22expression%22%3A%22fields%20%40timestamp%2C%20%40logStream%2C%20%40message%20%7C%20filter%20%40logStream%20like%20%2Fvetcore-was%2F%20and%20%40message%20like%20%2FERROR%7CWARN%7CException%2F%20%7C%20sort%20%40timestamp%20desc%20%7C%20limit%20200%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D",
+                  "targetBlank": true
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "calculate": false,
+            "yAxis": {
+              "unit": "s",
+              "axisPlacement": "left"
+            },
+            "rowsFrame": {
+              "layout": "auto"
+            },
+            "cellGap": 1,
+            "color": {
+              "mode": "scheme",
+              "scheme": "Spectral",
+              "steps": 64,
+              "exponent": 0.5,
+              "reverse": true,
+              "fill": "dark-orange"
+            },
+            "filterValues": {
+              "le": 1e-09
+            },
+            "tooltip": {
+              "mode": "single",
+              "yHistogram": true,
+              "showColorScale": true
+            },
+            "legend": {
+              "show": true
+            },
+            "showValue": "never"
+          },
+          "links": [
+            {
+              "title": "CloudWatch: 해당 시간대 WAS 전체 로그 보기",
+              "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22CloudWatch%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22queryMode%22%3A%22Logs%22%2C%22region%22%3A%22ap-northeast-2%22%2C%22logGroups%22%3A%5B%7B%22arn%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%2C%22name%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%7D%5D%2C%22expression%22%3A%22fields%20%40timestamp%2C%20%40logStream%2C%20%40message%20%7C%20filter%20%40logStream%20like%20%2Fvetcore-was%2F%20%7C%20sort%20%40timestamp%20desc%20%7C%20limit%20200%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D",
+              "targetBlank": true
+            },
+            {
+              "title": "CloudWatch: 해당 시간대 ERROR/WARN 로그만 보기",
+              "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22CloudWatch%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22queryMode%22%3A%22Logs%22%2C%22region%22%3A%22ap-northeast-2%22%2C%22logGroups%22%3A%5B%7B%22arn%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%2C%22name%22%3A%22%2Faws%2Feks%2Fvetcore-aws-prod-pri-app-eks%2Fapplication%22%7D%5D%2C%22expression%22%3A%22fields%20%40timestamp%2C%20%40logStream%2C%20%40message%20%7C%20filter%20%40logStream%20like%20%2Fvetcore-was%2F%20and%20%40message%20like%20%2FERROR%7CWARN%7CException%2F%20%7C%20sort%20%40timestamp%20desc%20%7C%20limit%20200%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D",
+              "targetBlank": true
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "Apdex (현재)",
+          "description": "Apdex = (만족 ≤0.5s + 0.5 × 허용 0.5~2s) / 전체 × 100. Poor <50, Fair 50~70, Good 70~85, Excellent ≥85",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 10,
+            "w": 4,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * (sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"0.5\"}[$__rate_interval])) + 0.5 * (sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"2.0\"}[$__rate_interval])) - sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"0.5\"}[$__rate_interval])))) / (sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"+Inf\"}[$__rate_interval])) > 0)",
+              "legendFormat": "Apdex",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 50
+                  },
+                  {
+                    "color": "green",
+                    "value": 70
+                  },
+                  {
+                    "color": "blue",
+                    "value": 85
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "min": 0,
+              "max": 100,
+              "decimals": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Apdex 추이 (0~100)",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 10,
+            "w": 6,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * (sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"0.5\"}[$__rate_interval])) + 0.5 * (sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"2.0\"}[$__rate_interval])) - sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"0.5\"}[$__rate_interval])))) / (sum(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",le=\"+Inf\"}[$__rate_interval])) > 0)",
+              "legendFormat": "Apdex",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 50
+                  },
+                  {
+                    "color": "green",
+                    "value": 70
+                  },
+                  {
+                    "color": "blue",
+                    "value": 85
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "min": 0,
+              "max": 100,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": true,
+                "thresholdsStyle": {
+                  "mode": "area"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "TPS 오늘 vs 어제",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 18,
+            "y": 10,
+            "w": 6,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[$__rate_interval])) or vector(0)",
+              "legendFormat": "오늘",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[$__rate_interval] offset 1d)) or vector(0)",
+              "legendFormat": "어제 (offset 1d)",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "오늘"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "어제 (offset 1d)"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#9e9e9e"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 25
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 10,
+          "type": "row",
+          "title": "HTTP 요청 개요 ($uri)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 19,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 11,
           "type": "stat",
           "title": "HTTP 요청량",
           "description": "",
@@ -119,7 +779,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 1,
+            "y": 20,
             "w": 4,
             "h": 4
           },
@@ -169,7 +829,7 @@ data:
           }
         },
         {
-          "id": 3,
+          "id": 12,
           "type": "stat",
           "title": "처리 중 요청 (Active)",
           "description": "Spring Boot 3 LongTaskTimer http_server_requests_active",
@@ -178,7 +838,7 @@ data:
           },
           "gridPos": {
             "x": 4,
-            "y": 1,
+            "y": 20,
             "w": 4,
             "h": 4
           },
@@ -235,7 +895,7 @@ data:
           }
         },
         {
-          "id": 4,
+          "id": 13,
           "type": "stat",
           "title": "5xx 에러율",
           "description": "",
@@ -244,20 +904,20 @@ data:
           },
           "gridPos": {
             "x": 8,
-            "y": 1,
+            "y": 20,
             "w": 4,
             "h": 4
           },
           "targets": [
             {
               "refId": "A",
-              "expr": "(sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[5m])) > 0)",
+              "expr": "((sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[5m])) > 0)) or (sum(rate(http_server_requests_seconds_count{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[5m])) == 0)",
               "legendFormat": "5xx",
               "datasource": {
                 "type": "prometheus"
               },
-              "range": false,
-              "instant": true
+              "range": true,
+              "instant": false
             }
           ],
           "fieldConfig": {
@@ -283,8 +943,7 @@ data:
               "color": {
                 "mode": "thresholds"
               },
-              "decimals": 2,
-              "noValue": "No data"
+              "decimals": 2
             },
             "overrides": []
           },
@@ -304,7 +963,7 @@ data:
           }
         },
         {
-          "id": 5,
+          "id": 14,
           "type": "stat",
           "title": "평균 응답시간",
           "description": "",
@@ -313,7 +972,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 1,
+            "y": 20,
             "w": 4,
             "h": 4
           },
@@ -371,7 +1030,7 @@ data:
           }
         },
         {
-          "id": 6,
+          "id": 15,
           "type": "stat",
           "title": "최대 응답시간",
           "description": "",
@@ -380,7 +1039,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 1,
+            "y": 20,
             "w": 4,
             "h": 4
           },
@@ -438,7 +1097,7 @@ data:
           }
         },
         {
-          "id": 7,
+          "id": 16,
           "type": "stat",
           "title": "JVM Heap 최대 사용률",
           "description": "",
@@ -447,7 +1106,7 @@ data:
           },
           "gridPos": {
             "x": 20,
-            "y": 1,
+            "y": 20,
             "w": 4,
             "h": 4
           },
@@ -505,20 +1164,20 @@ data:
           }
         },
         {
-          "id": 8,
+          "id": 17,
           "type": "row",
           "title": "URI 분석 — 행/막대/시리즈 클릭 시 해당 URI로 필터링",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 5,
+            "y": 24,
             "w": 24,
             "h": 1
           },
           "panels": []
         },
         {
-          "id": 9,
+          "id": 18,
           "type": "table",
           "title": "URI별 요청 현황 (클릭 → 필터)",
           "description": "",
@@ -527,7 +1186,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 6,
+            "y": 25,
             "w": 14,
             "h": 10
           },
@@ -720,7 +1379,7 @@ data:
           ]
         },
         {
-          "id": 10,
+          "id": 19,
           "type": "bargauge",
           "title": "URI별 요청량 Top 10 (클릭 → 필터)",
           "description": "",
@@ -729,7 +1388,7 @@ data:
           },
           "gridPos": {
             "x": 14,
-            "y": 6,
+            "y": 25,
             "w": 10,
             "h": 10
           },
@@ -783,7 +1442,7 @@ data:
           }
         },
         {
-          "id": 11,
+          "id": 20,
           "type": "timeseries",
           "title": "URI별 요청량 추이",
           "description": "",
@@ -792,7 +1451,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 16,
+            "y": 35,
             "w": 12,
             "h": 8
           },
@@ -843,7 +1502,7 @@ data:
           }
         },
         {
-          "id": 12,
+          "id": 21,
           "type": "timeseries",
           "title": "URI별 평균 응답시간",
           "description": "",
@@ -852,7 +1511,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 16,
+            "y": 35,
             "w": 12,
             "h": 8
           },
@@ -903,7 +1562,7 @@ data:
           }
         },
         {
-          "id": 13,
+          "id": 22,
           "type": "timeseries",
           "title": "상태코드별 요청량",
           "description": "",
@@ -912,7 +1571,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 24,
+            "y": 43,
             "w": 8,
             "h": 8
           },
@@ -957,7 +1616,7 @@ data:
           }
         },
         {
-          "id": 14,
+          "id": 23,
           "type": "timeseries",
           "title": "예외(exception)별 요청량",
           "description": "",
@@ -966,7 +1625,7 @@ data:
           },
           "gridPos": {
             "x": 8,
-            "y": 24,
+            "y": 43,
             "w": 8,
             "h": 8
           },
@@ -1011,7 +1670,7 @@ data:
           }
         },
         {
-          "id": 15,
+          "id": 24,
           "type": "timeseries",
           "title": "URI별 최대 응답시간",
           "description": "",
@@ -1020,7 +1679,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 24,
+            "y": 43,
             "w": 8,
             "h": 8
           },
@@ -1071,20 +1730,167 @@ data:
           }
         },
         {
-          "id": 16,
+          "id": 25,
           "type": "row",
-          "title": "Spring Data JPA Repository",
+          "title": "응답시간 분위수 (P95 / P99 / Max)",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 32,
+            "y": 51,
             "w": 24,
             "h": 1
           },
           "panels": []
         },
         {
-          "id": 17,
+          "id": 26,
+          "type": "timeseries",
+          "title": "P95 / P99 / Max 응답시간",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 52,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[$__rate_interval])))",
+              "legendFormat": "P95",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "expr": "histogram_quantile(0.99, sum by (le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[$__rate_interval])))",
+              "legendFormat": "P99",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "expr": "max(http_server_requests_seconds_max{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"})",
+              "legendFormat": "Max",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 27,
+          "type": "timeseries",
+          "title": "URI별 P95 응답시간",
+          "description": "",
+          "datasource": {
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 52,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (uri,le)(rate(http_server_requests_seconds_bucket{namespace=\"vetcore-prod\",pod=~\"vetcore-was-.*\",uri=~\"$uri\"}[$__rate_interval])))",
+              "legendFormat": "{{uri}}",
+              "datasource": {
+                "type": "prometheus"
+              },
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "links": [
+                {
+                  "title": "이 URI로 필터링",
+                  "url": "/d/vetcore-apm?var-uri=${__field.labels.uri}&${__url_time_range}"
+                }
+              ],
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": true
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 28,
+          "type": "row",
+          "title": "Spring Data JPA Repository",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 60,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 29,
           "type": "timeseries",
           "title": "Repository 메서드 평균 지연",
           "description": "",
@@ -1093,7 +1899,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 33,
+            "y": 61,
             "w": 12,
             "h": 8
           },
@@ -1138,7 +1944,7 @@ data:
           }
         },
         {
-          "id": 18,
+          "id": 30,
           "type": "timeseries",
           "title": "Repository 메서드 호출량",
           "description": "",
@@ -1147,7 +1953,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 33,
+            "y": 61,
             "w": 12,
             "h": 8
           },
@@ -1192,20 +1998,20 @@ data:
           }
         },
         {
-          "id": 19,
+          "id": 31,
           "type": "row",
           "title": "HikariCP 커넥션 풀",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 41,
+            "y": 69,
             "w": 24,
             "h": 1
           },
           "panels": []
         },
         {
-          "id": 20,
+          "id": 32,
           "type": "timeseries",
           "title": "커넥션 풀 상태",
           "description": "",
@@ -1214,7 +2020,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 42,
+            "y": 70,
             "w": 8,
             "h": 8
           },
@@ -1289,7 +2095,7 @@ data:
           }
         },
         {
-          "id": 21,
+          "id": 33,
           "type": "timeseries",
           "title": "커넥션 획득 / 사용 시간 (평균)",
           "description": "",
@@ -1298,7 +2104,7 @@ data:
           },
           "gridPos": {
             "x": 8,
-            "y": 42,
+            "y": 70,
             "w": 8,
             "h": 8
           },
@@ -1353,7 +2159,7 @@ data:
           }
         },
         {
-          "id": 22,
+          "id": 34,
           "type": "timeseries",
           "title": "커넥션 타임아웃",
           "description": "",
@@ -1362,7 +2168,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 42,
+            "y": 70,
             "w": 8,
             "h": 8
           },
@@ -1407,20 +2213,20 @@ data:
           }
         },
         {
-          "id": 23,
+          "id": 35,
           "type": "row",
           "title": "JVM",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 50,
+            "y": 78,
             "w": 24,
             "h": 1
           },
           "panels": []
         },
         {
-          "id": 24,
+          "id": 36,
           "type": "timeseries",
           "title": "JVM Heap 메모리",
           "description": "",
@@ -1429,7 +2235,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 51,
+            "y": 79,
             "w": 8,
             "h": 8
           },
@@ -1484,7 +2290,7 @@ data:
           }
         },
         {
-          "id": 25,
+          "id": 37,
           "type": "timeseries",
           "title": "GC 일시정지 시간",
           "description": "",
@@ -1493,7 +2299,7 @@ data:
           },
           "gridPos": {
             "x": 8,
-            "y": 51,
+            "y": 79,
             "w": 8,
             "h": 8
           },
@@ -1538,7 +2344,7 @@ data:
           }
         },
         {
-          "id": 26,
+          "id": 38,
           "type": "timeseries",
           "title": "JVM 스레드",
           "description": "",
@@ -1547,7 +2353,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 51,
+            "y": 79,
             "w": 8,
             "h": 8
           },
@@ -1602,20 +2408,20 @@ data:
           }
         },
         {
-          "id": 27,
+          "id": 39,
           "type": "row",
           "title": "Logback 로그 이벤트",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 59,
+            "y": 87,
             "w": 24,
             "h": 1
           },
           "panels": []
         },
         {
-          "id": 28,
+          "id": 40,
           "type": "timeseries",
           "title": "ERROR / WARN 로그 발생량",
           "description": "",
@@ -1624,7 +2430,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 60,
+            "y": 88,
             "w": 16,
             "h": 8
           },
@@ -1700,7 +2506,7 @@ data:
           }
         },
         {
-          "id": 29,
+          "id": 41,
           "type": "stat",
           "title": "최근 1시간 ERROR 로그",
           "description": "",
@@ -1709,7 +2515,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 60,
+            "y": 88,
             "w": 8,
             "h": 8
           },
@@ -1764,6 +2570,117 @@ data:
             "textMode": "auto",
             "justifyMode": "auto",
             "orientation": "auto"
+          }
+        },
+        {
+          "id": 42,
+          "type": "row",
+          "title": "CloudWatch 앱 로그 (vetcore-was · 히트맵 드래그 줌인 시 자동 동기화)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 96,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 43,
+          "type": "logs",
+          "title": "WAS 앱 로그 (전체 · 최신 100건)",
+          "description": "Fluent Bit → CloudWatch Logs (/aws/eks/vetcore-aws-prod-pri-app-eks/application). 상단 히트맵에서 구간 드래그 시 해당 시간대 로그로 자동 필터링",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 97,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Logs",
+              "region": "ap-northeast-2",
+              "logGroupNames": [
+                "/aws/eks/vetcore-aws-prod-pri-app-eks/application"
+              ],
+              "logGroups": [
+                {
+                  "arn": "/aws/eks/vetcore-aws-prod-pri-app-eks/application",
+                  "name": "/aws/eks/vetcore-aws-prod-pri-app-eks/application"
+                }
+              ],
+              "expression": "fields @timestamp, @logStream, @message\n| filter @logStream like /vetcore-was/\n| sort @timestamp desc\n| limit 100"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showTime": true,
+            "showLabels": false,
+            "showCommonLabels": false,
+            "wrapLogMessage": true,
+            "prettifyLogMessage": false,
+            "enableLogDetails": true,
+            "dedupStrategy": "none",
+            "sortOrder": "Descending"
+          }
+        },
+        {
+          "id": 44,
+          "type": "logs",
+          "title": "WAS 에러 / 경고 로그 (ERROR · WARN · Exception)",
+          "description": "지연/장애 시점의 ERROR·WARN·Exception 로그만 필터링",
+          "datasource": {
+            "type": "cloudwatch"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 97,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch"
+              },
+              "queryMode": "Logs",
+              "region": "ap-northeast-2",
+              "logGroupNames": [
+                "/aws/eks/vetcore-aws-prod-pri-app-eks/application"
+              ],
+              "logGroups": [
+                {
+                  "arn": "/aws/eks/vetcore-aws-prod-pri-app-eks/application",
+                  "name": "/aws/eks/vetcore-aws-prod-pri-app-eks/application"
+                }
+              ],
+              "expression": "fields @timestamp, @logStream, @message\n| filter @logStream like /vetcore-was/ and @message like /ERROR|WARN|Exception/\n| sort @timestamp desc\n| limit 100"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showTime": true,
+            "showLabels": false,
+            "showCommonLabels": false,
+            "wrapLogMessage": true,
+            "prettifyLogMessage": false,
+            "enableLogDetails": true,
+            "dedupStrategy": "none",
+            "sortOrder": "Descending"
           }
         }
       ]
