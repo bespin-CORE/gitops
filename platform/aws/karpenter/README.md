@@ -30,11 +30,11 @@
 | 항목 | 값 | 뜻 |
 | --- | --- | --- |
 | 라벨 | `node-role: app` | |
-| 타입 | `m6i.large`, `m6i.xlarge`, `c6i.xlarge` · on-demand · amd64 | 8GiB 이상만 (t3·4GiB 제외) |
-| 한도 | CPU 24 / 메모리 96Gi | 넘으면 더 안 띄움 |
+| 타입 | `m6i.large` (2 vCPU / 8 GiB) · on-demand · amd64 | 8 GiB 이상 단일 고정 (용량·배치 예측성 확보) |
+| 한도 | CPU 32 / 메모리 128Gi | 넘으면 더 안 띄움 (`m6i.large` 최대 16대) |
 | 축소 | `WhenEmptyOrUnderutilized`, 3분 후 | 비거나 덜 쓰는 노드를 합침 |
-| 축소 속도 | 한 번에 10% | |
-| 수명 | `expireAfter: 720h` (30일) | 오래된 노드 자동 교체 |
+| 축소 속도 | `Empty` 100% / `Underutilized`·`Drifted` 10% | 빈 노드는 즉시, 사용 중·드리프트 노드는 점진 교체 |
+| 수명 · Drain 상한 | `expireAfter: 720h` (30일) / `terminationGracePeriod: 1h` | 오래된 노드 교체 + Drain 교착 강제 상한 |
 
 ## 외부와의 약속 (infra)
 
@@ -72,4 +72,4 @@ kubectl logs -n kube-system deploy/karpenter --since=30m | grep -iE 'error|denie
 ## 주의
 
 - 순서를 거꾸로 하면(시스템 노드 먼저) Karpenter 가 사라져 앱 노드 EC2 가 고아로 남고 계속 과금됩니다.
-- 한도(CPU 24)는 KEDA 최대 파드 수(WAS 10 + WEB 6)와 RDS 연결 수(최대 약 130)를 고려한 값입니다. 바꿀 때 같이 봅니다.
+- 한도(CPU 32)는 KEDA 최대 파드 수(WAS 10 + WEB 6)와 RDS 연결 수(`HIKARI_MAX_POOL_SIZE=20`, 최대 10파드 기준 약 200 커넥션)를 고려한 값입니다. 바꿀 때 같이 봅니다.

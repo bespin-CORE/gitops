@@ -13,6 +13,8 @@ spec:
         kind: EC2NodeClass
         name: vetcore-app
       expireAfter: 720h
+      # Drain 교착(PDB·do-not-disrupt) 시 영구 대기 방지 상한 (신규 적용 시 기존 노드 1회 순차 Drift 교체 발생)
+      terminationGracePeriod: 1h
       requirements:
         - key: kubernetes.io/arch
           operator: In
@@ -34,4 +36,12 @@ spec:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 3m
     budgets:
+      # 파드가 없는 빈 노드는 서비스 영향 없이 즉시 회수
+      - nodes: "100%"
+        reasons:
+          - Empty
+      # 저사용 통합 및 드리프트 교체는 최대 10%(1~10대 기준 1대)씩 점진 진행
       - nodes: "10%"
+        reasons:
+          - Underutilized
+          - Drifted
