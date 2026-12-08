@@ -1,0 +1,27 @@
+# WEB(nginx) 프로브·CPU 조정 (k6 3차·4차 부하테스트 W1·W2, 2026-12-07 확정, 5차까지 라이브 패치로 검증)
+# - W1 Liveness timeout 1s→5s·failureThreshold 3→6(period 10, 약 60초 무응답 시에만 재시작),
+#   Readiness timeout 1s→3s: 3차(ramp-04)에서 /healthz 1초 timeout → Liveness 재시작 14회 → worker_connections 초과 연쇄
+# - W2 CPU request 100m→200m·limit 250m→1000m: 3차 유지 구간 CPU 스로틀링 최대 76%(평균 사용량은 limit 미만),
+#   4차 ramp에서 WEB CPU 최대 0.40코어 사용(옛 limit 초과)·스로틀링 최대 9.6%·재시작 0
+# 컨테이너 인덱스 대신 이름(web)으로 병합합니다. 사이드카(nginx-exporter)가 0번에 들어가 web 인덱스가 1이 되기 때문입니다.
+# 근거: k6/3차·4차·5차_부하테스트_실행기록 (개인 레포)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vetcore-web
+  namespace: vetcore-prod
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          resources:
+            requests:
+              cpu: "200m"
+            limits:
+              cpu: "1000m"
+          livenessProbe:
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            timeoutSeconds: 3
