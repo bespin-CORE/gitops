@@ -32,6 +32,8 @@ images:
 # 다중 AZ(2a·2c) 고가용성을 위해 aws-prod는 DoNotSchedule로 강제 분산 (단일 존 GKE gcp-prod는 base ScheduleAnyway 유지)
 patches:
   - path: patch-web-exporter.yaml
+  # WEB 프로브·CPU(k6 부하테스트 W1·W2, 12/07 확정)
+  - path: patch-web-tuning.yaml
   # 노드 단위 분산(5회차 멘토링): WEB은 최대 6개라 노드당 1개를 강제(required podAntiAffinity)
   #   롤링(maxSurge 1) 중에는 노드가 1대 더 필요하며 Karpenter가 보충함
   - target:
