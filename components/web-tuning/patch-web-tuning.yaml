@@ -3,7 +3,9 @@
 #   Readiness timeout 1s→3s: 3차(ramp-04)에서 /healthz 1초 timeout → Liveness 재시작 14회 → worker_connections 초과 연쇄
 # - W2 CPU request 100m→200m·limit 250m→1000m: 3차 유지 구간 CPU 스로틀링 최대 76%(평균 사용량은 limit 미만),
 #   4차 ramp에서 WEB CPU 최대 0.40코어 사용(옛 limit 초과)·스로틀링 최대 9.6%·재시작 0
-# 컨테이너 인덱스 대신 이름(web)으로 병합합니다. 사이드카(nginx-exporter)가 0번에 들어가 web 인덱스가 1이 되기 때문입니다.
+# 컨테이너 인덱스 대신 이름(web)으로 병합합니다. aws-prod 는 사이드카(nginx-exporter)가 0번에 들어가 web 인덱스가 1이고,
+# gcp-prod 는 사이드카가 없어 0이므로 인덱스 패치로는 두 overlay 에 같이 쓸 수 없습니다.
+# 공통 component: aws-prod·gcp-prod 가 함께 사용 (GCP DR 도 AWS 사용자 트래픽을 받으므로 3차 장애 조건을 남기지 않음, R26)
 # 근거: k6/3차·4차·5차_부하테스트_실행기록 (개인 레포)
 apiVersion: apps/v1
 kind: Deployment

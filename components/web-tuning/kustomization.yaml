@@ -1,0 +1,7 @@
+# WEB(nginx) 프로브·CPU 튜닝 공통 component (k6 W1·W2)
+# 사용: overlays/aws-prod, overlays/gcp-prod 의 components 에 ../../components/web-tuning
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - path: patch-web-tuning.yaml

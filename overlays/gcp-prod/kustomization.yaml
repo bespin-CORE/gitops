@@ -5,19 +5,29 @@ namespace: vetcore-prod
 
 resources:
   - ../../base
+  - configmap-project.yaml
   - secretstore.yaml
   - externalsecret.yaml
   - serviceaccount-db-backup.yaml
   - cronjob-db-failback-dump.yaml
   - cronjob-pilotlight-check.yaml
 
+# WEB 프로브·CPU 튜닝 공통 component (k6 W1·W2, 12/07 확정). aws-prod 와 같은 값. DR 도 AWS 사용자 트래픽을 받으므로 3차 장애 조건(limit 250m·timeout 1s)을 남기지 않음 (R26)
+components:
+  - ../../components/web-tuning
+
+# 이미지 경로: <region>-docker.pkg.dev/<프로젝트>/<AR 저장소>/<web|was>
+# - AR 저장소 이름은 infra naming 모듈 gcp_ar_repo(vetcore-gcp-prod-pri-cmn-ar)와 같아야 함
+#   (infra modules/gcp/registry 출력 repository_url = app CI vars.GCP_AR_REGISTRY)
+# - <GCP_PROJECT_ID> 는 아래 replacements 가 ConfigMap(vetcore-gcp-project)으로 치환
+# - newTag 는 app CI 자동 갱신 연동 전까지 AWS 승격 시 운영자가 같은 SHA 태그로 수동 동기화 (태그 관리 단일 경로)
 images:
   - name: vetcore/web
-    newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/web
-    newTag: <IMAGE_SHA7>
+    newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/web
+    newTag: "sha-9592bc2"
   - name: vetcore/was
-    newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/was
-    newTag: <IMAGE_SHA7>
+    newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/was
+    newTag: "sha-9592bc2"
 
 patches:
   - path: configmap-patch.yaml
@@ -30,6 +40,10 @@ patches:
       - op: replace
         path: /spec/replicas
         value: 0
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value:
+          node-role: app
   - target:
       kind: Deployment
       name: vetcore-was
@@ -37,6 +51,43 @@ patches:
       - op: replace
         path: /spec/replicas
         value: 0
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value:
+          node-role: app
       # base/was/deployment.yaml envFrom[3] (vetcore-redis) 참조 제거
       - op: remove
         path: /spec/template/spec/containers/0/envFrom/3
+
+# ConfigMap(vetcore-gcp-project)의 project_id 로 이미지 경로 두 번째 세그먼트(<GCP_PROJECT_ID>)만 치환
+# (delimiter "/" index 1 = asia-northeast3-docker.pkg.dev/<여기>/...)
+replacements:
+  - source:
+      kind: ConfigMap
+      name: vetcore-gcp-project
+      fieldPath: data.project_id
+    targets:
+      - select:
+          kind: Deployment
+          name: vetcore-web
+        fieldPaths:
+          - spec.template.spec.containers.[name=web].image
+        options:
+          delimiter: "/"
+          index: 1
+      - select:
+          kind: Deployment
+          name: vetcore-was
+        fieldPaths:
+          - spec.template.spec.containers.[name=was].image
+        options:
+          delimiter: "/"
+          index: 1
+      - select:
+          kind: CronJob
+          name: vetcore-pilotlight-check
+        fieldPaths:
+          - spec.jobTemplate.spec.template.spec.containers.[name=pilotlight-check].image
+        options:
+          delimiter: "/"
+          index: 1

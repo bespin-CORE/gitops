@@ -20,6 +20,10 @@ resources:
   - serviceaccount-db-backup.yaml
   - cronjob-db-failback-restore.yaml
 
+# WEB 프로브·CPU 튜닝 공통 component (k6 W1·W2, 12/07 확정). gcp-prod 와 같은 값 (R26)
+components:
+  - ../../components/web-tuning
+
 images:
   - name: vetcore/web
     newName: <AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/web
@@ -32,8 +36,6 @@ images:
 # 다중 AZ(2a·2c) 고가용성을 위해 aws-prod는 DoNotSchedule로 강제 분산 (단일 존 GKE gcp-prod는 base ScheduleAnyway 유지)
 patches:
   - path: patch-web-exporter.yaml
-  # WEB 프로브·CPU(k6 부하테스트 W1·W2, 12/07 확정)
-  - path: patch-web-tuning.yaml
   # 노드 단위 분산(5회차 멘토링): WEB은 최대 6개라 노드당 1개를 강제(required podAntiAffinity)
   #   롤링(maxSurge 1) 중에는 노드가 1대 더 필요하며 Karpenter가 보충함
   - target:

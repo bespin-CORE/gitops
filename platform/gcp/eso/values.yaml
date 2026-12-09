@@ -10,6 +10,15 @@ serviceAccount:
   annotations:
     iam.gke.io/gcp-service-account: vetcore-prod-eso@<GCP_PROJECT_ID>.iam.gserviceaccount.com
 
+nodeSelector:
+  node-role: system
+
+tolerations:
+  - key: node-role
+    operator: Equal
+    value: system
+    effect: NoSchedule
+
 resources:
   requests:
     cpu: 50m
@@ -19,6 +28,13 @@ resources:
     memory: 256Mi
 
 webhook:
+  nodeSelector:
+    node-role: system
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
   resources:
     requests:
       cpu: 50m
@@ -28,6 +44,13 @@ webhook:
       memory: 128Mi
 
 certController:
+  nodeSelector:
+    node-role: system
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
   resources:
     requests:
       cpu: 50m
