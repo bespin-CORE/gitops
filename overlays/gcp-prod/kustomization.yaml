@@ -20,7 +20,7 @@ components:
 # - AR 저장소 이름은 infra naming 모듈 gcp_ar_repo(vetcore-gcp-prod-pri-cmn-ar)와 같아야 함
 #   (infra modules/gcp/registry 출력 repository_url = app CI vars.GCP_AR_REGISTRY)
 # - <GCP_PROJECT_ID> 는 아래 replacements 가 ConfigMap(vetcore-gcp-project)으로 치환
-# - newTag 는 app CI(update-gitops-tag)가 AR push 성공 시 aws-prod 와 같은 태그로 갱신 (태그 관리 단일 경로)
+# - newTag 는 app CI 자동 갱신 연동 전까지 AWS 승격 시 운영자가 같은 SHA 태그로 수동 동기화 (태그 관리 단일 경로)
 images:
   - name: vetcore/web
     newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/web

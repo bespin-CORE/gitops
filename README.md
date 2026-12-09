@@ -13,7 +13,7 @@
        export AWS_ACCOUNT_ID
        kubectl -n argocd patch application vetcore-aws-prod --type merge -p "{\"spec\":{\"source\":{\"kustomize\":{\"images\":null,\"patches\":[{\"target\":{\"kind\":\"ConfigMap\",\"name\":\"vetcore-aws-account\"},\"patch\":\"- op: replace\\n  path: /data/account_id\\n  value: \\\"${AWS_ACCOUNT_ID}\\\"\"}]}}}}"
        ```
-       *(GCP DR `vetcore-gcp-prod`도 같은 방식입니다: `ConfigMap(vetcore-gcp-project)` 의 `project_id` 만 주입하고 `kustomize.images` 는 쓰지 않습니다.)*
+       *(GCP DR `vetcore-gcp-prod` 는 `ConfigMap(vetcore-gcp-project)` 외에도 `SecretStore(gcp-secretmanager)`·`ServiceAccount(vetcore-db-backup)` 패치 3종을 함께 유지해야 합니다. 수동 단일 패치 대신 `GCP_PROJECT_ID=<프로젝트ID> ./platform/gcp/bootstrap-gke.sh` 로 적용·재주입하세요.)*
    * *(참고: `overlays/aws-prod/ingress.yaml`은 공개 레포 보안상 `security-groups`에 `vetcore-aws-prod-pri-web-sg-alb` 이름, ACM은 `spec.tls.hosts` 자동 탐색을 사용함)*
    * `<VPC_ID>` (`platform/aws/lbc/values.yaml` — `modules/aws/vpc`의 VPC ID 적용)
    * *(참고: `base/was/configmap.yaml`의 `VETCORE_MAIL_BASE_URL`은 `https://bespin-core.cloud`로 반영됨)*

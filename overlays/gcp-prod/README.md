@@ -21,7 +21,7 @@ GCP DR(Pilot Light)용입니다. 평소에는 **앱 파드 0개로 형상만 맞
 
 ## `kustomization.yaml` 이 하는 일
 
-- **이미지:** Artifact Registry `asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/{web,was}:<newTag>` (저장소 이름은 infra naming `gcp_ar_repo`). AWS 장애 때 ECR 을 못 쓰므로 따로 둡니다. 프로젝트 ID 는 `configmap-project.yaml` + `replacements` 로 클러스터 안에서만 치환하고(aws-prod 와 같은 방식), `newTag` 는 app CI 가 AR push 성공 시 aws-prod 와 같은 값으로 갱신합니다. Application 에 `kustomize.images` 를 넣지 않습니다(넣으면 Git `newTag` 가 무시됨).
+- **이미지:** Artifact Registry `asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/{web,was}:<newTag>` (저장소 이름은 infra naming `gcp_ar_repo`). AWS 장애 때 ECR 을 못 쓰므로 따로 둡니다. 프로젝트 ID 는 `configmap-project.yaml` + `replacements` 로 클러스터 안에서만 치환하고(aws-prod 와 같은 방식), `newTag` 는 app CI 자동 갱신 연동 전까지 AWS 승격 시 운영자가 `kustomization.yaml` 의 두 태그를 같은 SHA 로 수동 갱신합니다. Application 에 `kustomize.images` 를 넣지 않습니다(넣으면 Git `newTag` 가 무시됨).
 - **replicas 0:** web·was 둘 다
 - **Redis 참조 제거:** WAS `envFrom[3]`(`vetcore-redis`) 삭제
 
