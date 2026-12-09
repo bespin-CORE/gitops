@@ -10,6 +10,9 @@ spec:
   template:
     spec:
       containers:
+        # web 을 먼저 적어 컨테이너 순서를 [web, nginx-exporter]로 고정 (strategic merge 는 새 항목을 앞에 넣음)
+        # → kubectl logs/exec 기본 컨테이너가 web 으로 유지됨. 값은 바꾸지 않음
+        - name: web
         - name: nginx-exporter
           image: nginx/nginx-prometheus-exporter:1.4.2
           args:

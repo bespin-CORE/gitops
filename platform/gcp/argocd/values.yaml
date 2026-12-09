@@ -1,12 +1,27 @@
 # GCP GKE Argo CD Helm values (argocd)
 # Chart: argo/argo-cd
-# 배치: GKE Pilot Light 시스템 노드풀(np-system, e2-standard-2 1대 경량화 기준)
+# 배치: GKE 시스템 노드풀(np-system, e2-standard-2 1대 경량화 기준)
+# - DR 기동 중 np-app 에 올라가 페일백 후 0대 축소를 막지 않도록 np-system 에 고정
+
+global:
+  nodeSelector:
+    node-role: system
+  tolerations:
+    - key: node-role
+      operator: Equal
+      value: system
+      effect: NoSchedule
 
 dex:
   enabled: false
 
 notifications:
   enabled: false
+
+# DR 전환 시 replicas 0 → 2 PR 머지 후 동기화 대기 시간을 기본 180초 → 60초로 단축
+configs:
+  cm:
+    timeout.reconciliation: 60s
 
 controller:
   resources:

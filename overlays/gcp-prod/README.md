@@ -16,12 +16,12 @@ GCP DR(Pilot Light)용입니다. 평소에는 **앱 파드 0개로 형상만 맞
 | `patch-disable-redis.yaml` | Service 패치 | Valkey 가 없어서 WAS Service 에 `ClientIP` 세션 고정(30분) |
 | `service-neg-patch.yaml` | Service 패치 | web 에 독립형 NEG `vetcore-gcp-prod-pri-app-neg-web` (GCP LB 백엔드) |
 | `serviceaccount-db-backup.yaml` | ServiceAccount | Workload Identity → `vetcore-prod-dr-dbbackup` GSA |
-| `cronjob-pilotlight-check.yaml` | CronJob (주 1회) | 일요일 03:00 KST. 이미지 풀·시크릿 주입 확인 |
+| `cronjob-pilotlight-check.yaml` | CronJob (주 1회) | 월요일 13:00 KST. 이미지 풀·시크릿 주입 확인 |
 | `cronjob-db-failback-dump.yaml` | CronJob (`suspend: true`) | AWS 복귀 직전 Cloud SQL → GCS 덤프. 수동 1회 실행 |
 
 ## `kustomization.yaml` 이 하는 일
 
-- **이미지:** Artifact Registry `asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/{web,was}:<IMAGE_SHA7>`. AWS 장애 때 ECR 을 못 쓰므로 따로 둡니다. 실제 값은 클러스터 안 Application 에만 주입합니다.
+- **이미지:** Artifact Registry `asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/{web,was}:<newTag>` (저장소 이름은 infra naming `gcp_ar_repo`). AWS 장애 때 ECR 을 못 쓰므로 따로 둡니다. 프로젝트 ID 는 `configmap-project.yaml` + `replacements` 로 클러스터 안에서만 치환하고(aws-prod 와 같은 방식), `newTag` 는 app CI 가 AR push 성공 시 aws-prod 와 같은 값으로 갱신합니다. Application 에 `kustomize.images` 를 넣지 않습니다(넣으면 Git `newTag` 가 무시됨).
 - **replicas 0:** web·was 둘 다
 - **Redis 참조 제거:** WAS `envFrom[3]`(`vetcore-redis`) 삭제
 
@@ -50,6 +50,6 @@ kubectl get externalsecret -n vetcore-prod
 
 ## 주의
 
-- 자리표시자 `<GCP_PROJECT_ID>`, `<IMAGE_SHA7>` 은 Git 에 그대로 둡니다 (공개 레포).
+- 자리표시자 `<GCP_PROJECT_ID>` 는 Git 에 그대로 둡니다 (공개 레포). 태그는 실제 값(`newTag`)을 커밋합니다.
 - 주 1회 점검이 8일 넘게 성공하지 않으면 Cloud Monitoring 알람이 갑니다.
 - `base/was/deployment.yaml` 의 `envFrom` 순서가 바뀌면 Redis 삭제 패치가 엉뚱한 항목을 지웁니다.

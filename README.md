@@ -5,7 +5,7 @@
 ## 적용 전 확인 및 채워야 할 항목
 1. **`app` 이미지 빌드 반영 (`port 8081` · `/dr-health`)**: `base/was/deployment.yaml`의 `8081` 프로브와 `overlays/aws-prod/podmonitor-was.yaml`은 `app`에 반영된 `management.server.port=8081`·`readinessState,db`·`/dr-health`가 포함된 이미지 기준으로 동작합니다.
 2. **자리표시자 교체**:
-   * `<AWS_ACCOUNT_ID>` (`overlays/aws-prod/kustomization.yaml`, `configmap-account.yaml`), `<IMAGE_SHA7>` (`overlays/aws-prod`, `overlays/gcp-prod`)
+   * `<AWS_ACCOUNT_ID>` (`overlays/aws-prod/kustomization.yaml`, `configmap-account.yaml`), `<GCP_PROJECT_ID>` (`overlays/gcp-prod/kustomization.yaml`, `configmap-project.yaml`)
      * **Public 레포 + Argo CD 배포 방식(확정)**: Git에는 `<AWS_ACCOUNT_ID>`·`<GCP_PROJECT_ID>`를 유지하고, AWS 부트스트랩(`platform/aws/bootstrap-eks.sh`) 시 클러스터 내부 `Application/vetcore-aws-prod`에 `spec.source.kustomize.patches`로 `ConfigMap(vetcore-aws-account)`의 `account_id`만 1회 주입합니다. 이후 CI가 `overlays/aws-prod/kustomization.yaml`의 `newTag`만 커밋하면 Kustomize `replacements`가 첫 세그먼트(`<AWS_ACCOUNT_ID>`)를 자동 치환합니다. *(주의: Kustomize는 `images` 변환 후 `replacements`를 실행하므로 `aws-prod`에 `kustomize.images`를 남기면 CI `newTag` 갱신이 차단되며 `ConfigMap` 미패치 시 `<AWS_ACCOUNT_ID>`로 덮어씌워집니다. 수동 재주입이 필요할 때도 아래처럼 `ConfigMap` 패치만 사용하고 레거시 `images`는 제거합니다. 향후 `configmap-account.yaml` 구조를 `git revert`할 때는 `overlays/aws-prod/kustomization.yaml`의 `configmap-account.yaml` 리소스 참조·`replacements` 블록과 라이브 `Application`의 `spec.source.kustomize.patches`를 함께 제거하고 대체 계정 ID 주입 방식을 복구해야 합니다.)*
        ```bash
        AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
@@ -13,7 +13,7 @@
        export AWS_ACCOUNT_ID
        kubectl -n argocd patch application vetcore-aws-prod --type merge -p "{\"spec\":{\"source\":{\"kustomize\":{\"images\":null,\"patches\":[{\"target\":{\"kind\":\"ConfigMap\",\"name\":\"vetcore-aws-account\"},\"patch\":\"- op: replace\\n  path: /data/account_id\\n  value: \\\"${AWS_ACCOUNT_ID}\\\"\"}]}}}}"
        ```
-       *(GCP DR `vetcore-gcp-prod`처럼 `replacements`를 쓰지 않는 오버레이에서만 `kubectl -n argocd patch application ... kustomize.images` 또는 `argocd app set --kustomize-image`를 사용합니다.)*
+       *(GCP DR `vetcore-gcp-prod`도 같은 방식입니다: `ConfigMap(vetcore-gcp-project)` 의 `project_id` 만 주입하고 `kustomize.images` 는 쓰지 않습니다.)*
    * *(참고: `overlays/aws-prod/ingress.yaml`은 공개 레포 보안상 `security-groups`에 `vetcore-aws-prod-pri-web-sg-alb` 이름, ACM은 `spec.tls.hosts` 자동 탐색을 사용함)*
    * `<VPC_ID>` (`platform/aws/lbc/values.yaml` — `modules/aws/vpc`의 VPC ID 적용)
    * *(참고: `base/was/configmap.yaml`의 `VETCORE_MAIL_BASE_URL`은 `https://bespin-core.cloud`로 반영됨)*

@@ -6,6 +6,8 @@ GCP DR Standby 클러스터(`vetcore-gcp-prod-pri-app-gke`, `asia-northeast3-a`)
 
 ## 1. GKE `np-system` 상시 배치 대상 (총 2종)
 
+> **1회 부트스트랩 실행**: GCP 관리 VM에서 [`bootstrap-gke.sh`](bootstrap-gke.sh) 로 Argo CD·ESO 설치 및 `vetcore-gcp-prod` 등록을 한 번에 수행합니다. (`GCP_PROJECT_ID=<프로젝트ID> ./platform/gcp/bootstrap-gke.sh`. 이미지 태그는 Git `overlays/gcp-prod` `newTag` 기준)
+
 1. **Argo CD** (`argocd` 네임스페이스 — [`argocd/values.yaml`](argocd/values.yaml), [`../../argocd/gke/vetcore-gcp-prod.yaml`](../../argocd/gke/vetcore-gcp-prod.yaml))
    - AWS EKS Argo CD와 독립 설치해 AWS 리전 장애 시에도 GCP 배포 제어권을 유지합니다.
    - 평시에는 `overlays/gcp-prod`를 `replicas: 0` 상태로 동기화하고, DR 전환 시 PR 승인 머지로 `0 ➔ 2`대 기동합니다.

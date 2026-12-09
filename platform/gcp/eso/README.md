@@ -10,6 +10,7 @@ GCP Secret Manager 값을 쿠버네티스 Secret 으로 옮겨 줍니다.
 
 - CRD 설치, SA 이름 `external-secrets` + Workload Identity 어노테이션
 - 컨트롤러·webhook·certController 작은 requests·limits
+- 컨트롤러·webhook·certController `nodeSelector`(`node-role: system`)·`tolerations`로 `np-system` 고정 배치
 
 ## AWS 와 다른 점
 

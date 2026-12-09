@@ -9,7 +9,8 @@ GKE 의 **독립 Argo CD** 입니다. AWS 가 통째로 죽어도 GCP 쪽 배포
 
 - dex·notifications 끔
 - 컴포넌트(controller·server·repoServer·redis·applicationSet)마다 작은 requests·limits. `e2-standard-2` 1대에 ESO 와 같이 올리는 기준입니다.
-- AWS 와 달리 nodeSelector·taint 설정이 없습니다 (평소 노드가 시스템 노드풀뿐).
+- `global.nodeSelector`(`node-role: system`)·`tolerations`로 시스템 노드풀(`np-system`)에 고정 배치 (DR 중 `np-app` 노드에 올라가 축소를 막는 현상 방지)
+- `configs.cm.timeout.reconciliation: 60s` (기본 180초에서 단축해 DR 전환 PR 반영 지연 최소화)
 
 ## 관리하는 것
 
@@ -24,5 +25,5 @@ argocd app get vetcore-gcp-prod     # Synced / Healthy (파드 0개가 정상)
 
 ## 주의
 
-- 이미지 주소(`<GCP_PROJECT_ID>`, `<IMAGE_SHA7>`)는 클러스터 안 Application 에만 넣습니다 (`argocd/gke/vetcore-gcp-prod.yaml` 주석 참고).
+- 프로젝트 ID(`<GCP_PROJECT_ID>`)는 클러스터 안 Application 의 ConfigMap 패치로만 넣고, 이미지 태그는 Git `overlays/gcp-prod` `newTag` 를 따릅니다 (`argocd/gke/vetcore-gcp-prod.yaml` 주석 참고).
 - AWS 이미지 승격 때 GCP 쪽도 **같은 SHA** 로 맞춰야 DR 전환 때 구버전이 뜨지 않습니다.

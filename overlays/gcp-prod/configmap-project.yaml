@@ -1,0 +1,10 @@
+# Public 레포 보안: 실제 GCP 프로젝트 ID는 커밋하지 않고, 부트스트랩 시 Argo CD Application 패치로 런타임 주입합니다.
+# kustomization.yaml replacements 가 이 값으로 Artifact Registry 이미지 경로의 <GCP_PROJECT_ID> 세그먼트만 치환합니다
+# (aws-prod 의 vetcore-aws-account 와 같은 방식 → CI 는 newTag 만 커밋).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vetcore-gcp-project
+  namespace: vetcore-prod
+data:
+  project_id: "<GCP_PROJECT_ID>"

@@ -1,5 +1,6 @@
 # Public 레포 보안 원칙에 따라 Git에는 <GCP_PROJECT_ID>를 유지하고, 클러스터 적용 후 실제 Artifact Registry 주소를 런타임 주입합니다:
-#   kubectl -n argocd patch application vetcore-gcp-prod --type merge -p '{"spec":{"source":{"kustomize":{"images":["vetcore/web=asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/web:<IMAGE_SHA7>","vetcore/was=asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore/was:<IMAGE_SHA7>"]}}}}'
+#   platform/gcp/bootstrap-gke.sh 가 spec.source.kustomize.patches 로 ConfigMap(vetcore-gcp-project)의 project_id 를 1회 주입합니다.
+#   이미지 태그는 주입하지 않습니다(kustomize.images 금지): overlays/gcp-prod newTag 를 app CI 가 갱신하고, replacements 가 프로젝트 ID 와 결합합니다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
