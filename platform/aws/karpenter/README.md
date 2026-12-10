@@ -30,8 +30,8 @@
 | 항목 | 값 | 뜻 |
 | --- | --- | --- |
 | 라벨 | `node-role: app` | |
-| 타입 | `m6i.large` (2 vCPU / 8 GiB) · on-demand · amd64 | 8 GiB 이상 단일 고정 (용량·배치 예측성 확보) |
-| 한도 | CPU 32 / 메모리 128Gi | 넘으면 더 안 띄움 (`m6i.large` 최대 16대) |
+| 타입 | `c6i` 계열 `large`(2 vCPU / 4 GiB)·`xlarge`(4 vCPU / 8 GiB) · on-demand · amd64 | CPU:메모리 1:2로 WAS(750m / 1536Mi) 비율에 맞춤. 평시는 large, 확장 시 xlarge에 WAS 최대 4개를 묶음. 2xlarge 이상은 장애 범위 때문에 제외 |
+| 한도 | CPU 32 / 메모리 128Gi | 넘으면 더 안 띄움 (`c6i.xlarge` 최대 8대, CPU 기준) |
 | 축소 | `WhenEmptyOrUnderutilized`, 3분 후 | 비거나 덜 쓰는 노드를 합침 |
 | 축소 속도 | `Empty` 100% / `Underutilized`·`Drifted` 10% | 빈 노드는 즉시, 사용 중·드리프트 노드는 점진 교체 |
 | 수명 · Drain 상한 | `expireAfter: 720h` (30일) / `terminationGracePeriod: 1h` | 오래된 노드 교체 + Drain 교착 강제 상한 |

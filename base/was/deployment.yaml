@@ -52,14 +52,20 @@ spec:
             - secretRef:
                 name: vetcore-redis
                 optional: true
-          # CPU limit 1000m이면 JVM이 프로세서 1개로 인식해 SerialGC를 선택(12/04 로컬 JDK 17 재현).
-          # 10일차 k6 800 RPS에서 WAS만 1000m 포화 -> request 1000m / limit 2000m로 상향(KEDA 60% 기준 = 600m)
+          # 12/10 노드 집적도 개선 (aws-prod c6i large·xlarge, gcp-prod e2-standard-4 공통값)
+          # - CPU request 1000m→750m: 3차 유지 구간 파드당 평균 0.6~0.8코어. 1000m는 1차 포화 때 피크에 맞춘 값이라
+          #   노드당 WAS가 1개만 들어갔음. aws-prod KEDA 확장 기준은 AverageValue 600m(절대값)로 분리
+          # - CPU limit 2000m→1500m: 평시 c6i.large(2 vCPU)에서 WAS 하나가 노드 CPU 전부를 쓰지 못하게 함
+          #   (2차 부하테스트 노드 CPU 100%·Probe 지연). JVM은 1.5코어도 프로세서 2개로 인식(올림)하고
+          #   G1GC는 JAVA_TOOL_OPTIONS(-XX:+UseG1GC)로 고정이라 GC 선택은 바뀌지 않음
+          # - 메모리 request 1Gi→1536Mi(=limit): 5차 실측 최대 804MiB. 메모리는 남는 자원이라 request=limit로
+          #   메모리 과다 할당(노드 메모리 압박 시 축출) 위험을 줄임. 힙 상한은 Dockerfile MaxRAMPercentage 60(약 920Mi)
           resources:
             requests:
-              cpu: "1000m"
-              memory: "1Gi"
+              cpu: "750m"
+              memory: "1536Mi"
             limits:
-              cpu: "2000m"
+              cpu: "1500m"
               memory: "1536Mi"
           startupProbe:
             httpGet:

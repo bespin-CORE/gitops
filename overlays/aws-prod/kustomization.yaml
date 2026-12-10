@@ -36,8 +36,12 @@ images:
 # 다중 AZ(2a·2c) 고가용성을 위해 aws-prod는 DoNotSchedule로 강제 분산 (단일 존 GKE gcp-prod는 base ScheduleAnyway 유지)
 patches:
   - path: patch-web-exporter.yaml
-  # 노드 단위 분산(5회차 멘토링): WEB은 최대 6개라 노드당 1개를 강제(required podAntiAffinity)
-  #   롤링(maxSurge 1) 중에는 노드가 1대 더 필요하며 Karpenter가 보충함
+  # 분산 기준: AZ(2a·2c) 강제 분산만 유지하고 노드(hostname) 단위 규칙은 두지 않음 (12/10 노드 집적도 개선)
+  #   - 5회차 멘토링의 노드당 1개 강제(required podAntiAffinity)는 WEB 6개 = 노드 6대를 요구해 VM 1:1 배치와 같아짐
+  #   - Karpenter는 preferred 안티어피니티를 먼저 required로 시도하고, ScheduleAnyway 분산도 새 노드를 만들어 맞추려 함
+  #     (karpenter.sh/docs/concepts/scheduling "Preferences") → 노드 단위 규칙은 preferred로 바꿔도 노드를 늘림
+  #   - 노드 1대 장애 범위: AZ DoNotSchedule로 최소 2개는 항상 서로 다른 노드, 노드당 최대 수는 c6i.xlarge 크기로 제한됨
+  #     기존 노드 사이에서는 kube-scheduler 기본 점수(LeastAllocated)가 덜 찬 노드로 분산함
   - target:
       kind: Deployment
       name: vetcore-web
@@ -45,15 +49,6 @@ patches:
       - op: replace
         path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
         value: DoNotSchedule
-      - op: add
-        path: /spec/template/spec/affinity
-        value:
-          podAntiAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              - topologyKey: kubernetes.io/hostname
-                labelSelector:
-                  matchLabels:
-                    app: vetcore-web
   - target:
       kind: Deployment
       name: vetcore-was
@@ -64,36 +59,15 @@ patches:
       - op: replace
         path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
         value: DoNotSchedule
-      # 노드 단위 분산(5회차 멘토링): WAS는 최대 10 + 카나리 maxSurge 25% = 13개라 노드당 1개 강제(required) 시
-      #   NodePool CPU 24 한도에서 Pending -> 노드 간 개수 차이 1 이하로 강제 + 같은 노드 회피 선호
-      # nodeTaintsPolicy: Honor 필수: 빠지면 taint 걸린 ng-system·loadtest 노드(WAS 0개)가 계산에 들어가 Pending
-      # 인덱스 1에 추가(위 /0 패치는 zone 규칙 유지)
-      - op: add
-        path: /spec/template/spec/topologySpreadConstraints/-
-        value:
-          maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: DoNotSchedule
-          nodeTaintsPolicy: Honor
-          labelSelector:
-            matchLabels:
-              app: vetcore-was
+      # 노드(hostname) 단위 분산 규칙(maxSkew 1 DoNotSchedule + preferred 안티어피니티)은 12/10 제거
+      #   두 규칙 모두 Karpenter가 확장 때 WAS마다 새 노드를 만들게 해 WAS 10개 = 노드 10대가 됨 (위 WEB 주석 참고)
+      #   AZ 분산(위 /0 DoNotSchedule)만 유지하고, 노드당 WAS 수는 c6i.xlarge 크기(request 750m 기준 4개)로 제한
       # readiness timeoutSeconds 3(기본 1): k6 2차 부하 중 0.7~1.8초 지연 시 1초 제한으로 정상 파드 이탈 방지 (gcp-prod 영향 격리를 위해 aws-prod만 패치)
       #   periodSeconds 10, 기본 failureThreshold 3, timeoutSeconds 3 기준 멈춘 파드 제외는 최악 약 33초
       - op: add
         path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
         value: 3
-      - op: add
-        path: /spec/template/spec/affinity
-        value:
-          podAntiAffinity:
-            preferredDuringSchedulingIgnoredDuringExecution:
-              - weight: 100
-                podAffinityTerm:
-                  topologyKey: kubernetes.io/hostname
-                  labelSelector:
-                    matchLabels:
-                      app: vetcore-was
+      # WAS 자원(request 750m/1536Mi, limit 1500m/1536Mi)은 12/10부터 base/was/deployment.yaml 공통값 (gcp-prod 와 동일)
   # Hikari 풀 20(앱 기본 10) + 예약/취소 벌크헤드 12(app 벌크헤드 릴리스 배포 후 조회 최소 8 보장):
   #   연결 예산: 평시 WAS 최대 10 x 20 = 200, 카나리 25% 서지 최대 13 x 20 = 260 <= RDS(db.m6i.large) max_connections 633. GCP(Cloud SQL)는 용량 확인 전이라 aws-prod만 적용
   - target:
