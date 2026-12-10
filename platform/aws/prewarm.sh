@@ -37,6 +37,9 @@ STATE_DIR="${PREWARM_STATE_DIR:-${HOME:-/tmp}/.vetcore-prewarm}"
 TIMER_PID_FILE="${STATE_DIR}/restore.pid"
 TIMER_AT_FILE="${STATE_DIR}/restore.at"
 TIMER_LOG="${STATE_DIR}/restore.log"
+TIMER_TOKEN_FILE="${STATE_DIR}/restore.token"   # 타이머 소유권: 현재 유효한 타이머의 토큰만 복원 가능
+RESTORE_FAILED_FILE="${STATE_DIR}/restore.failed"
+LOCK_FILE="${STATE_DIR}/lock"
 
 SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
@@ -67,6 +70,16 @@ to_seconds() {
 
 is_uint() { [[ "$1" =~ ^[0-9]+$ ]]; }
 
+# up 과 down(수동·타이머)이 동시에 minReplicaCount 를 바꾸지 못하게 직렬화
+take_lock() {
+  mkdir -p "${STATE_DIR}"
+  exec 9>"${LOCK_FILE}"
+  if command -v flock >/dev/null 2>&1; then
+    flock -w 60 9 || die "다른 prewarm 작업이 진행 중입니다 (${LOCK_FILE})"
+  fi
+}
+release_lock() { exec 9>&- 2>/dev/null || true; }
+
 so_field() { kubectl -n "${NAMESPACE}" get scaledobject "$1" -o jsonpath="{$2}"; }
 
 ready_of() {
@@ -86,43 +99,55 @@ ignore_rule_present() {
 }
 
 check_not_paused() {
-  local so paused
+  local so paused frozen
   for so in "${WAS_SCALER}" "${WEB_SCALER}"; do
     paused="$(so_field "${so}" '.metadata.annotations.autoscaling\.keda\.sh/paused-replicas' 2>/dev/null || true)"
     if [ -n "${paused}" ]; then
       die "${so} 에 KEDA 일시정지(paused-replicas=${paused})가 걸려 있습니다. 축소 루틴 해제 후 다시 실행하세요"
+    fi
+    # paused=true 는 현재 파드 수로 고정 → 최소값만 바뀌고 확장은 일어나지 않음 (platform/aws/keda/README.md "잠시 멈추기")
+    frozen="$(so_field "${so}" '.metadata.annotations.autoscaling\.keda\.sh/paused' 2>/dev/null || true)"
+    if [ "${frozen}" = "true" ]; then
+      die "${so} 에 KEDA 일시정지(paused=true)가 걸려 있어 확장이 일어나지 않습니다. 해제 후 다시 실행하세요"
     fi
   done
 }
 
 set_min() {
   local so="$1" min="$2"
+  # 실패를 호출자에게 돌려줌 (if/|| 안에서는 set -e 가 꺼지므로 명시적으로 반환)
   kubectl -n "${NAMESPACE}" patch scaledobject "${so}" --type merge \
-    -p "{\"spec\":{\"minReplicaCount\":${min}}}" >/dev/null
+    -p "{\"spec\":{\"minReplicaCount\":${min}}}" >/dev/null || return 1
   log "${so} minReplicaCount=${min}"
 }
 
+clear_timer_state() { rm -f "${TIMER_PID_FILE}" "${TIMER_AT_FILE}" "${TIMER_TOKEN_FILE}"; }
+
+# 호출 전 take_lock 필수. 토큰 파일을 먼저 지우므로, 이미 깨어나 실행 중인 이전 타이머도 복원하지 못함
 cancel_timer() {
-  if [ -f "${TIMER_PID_FILE}" ]; then
-    local pid
-    pid="$(cat "${TIMER_PID_FILE}")"
+  local pid=""
+  [ -f "${TIMER_PID_FILE}" ] && pid="$(cat "${TIMER_PID_FILE}")"
+  if [ -f "${TIMER_PID_FILE}" ] || [ -f "${TIMER_TOKEN_FILE}" ]; then
     if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
       kill "${pid}" 2>/dev/null || true
       log "예약된 자동 복원(PID ${pid})을 취소했습니다"
     fi
-    rm -f "${TIMER_PID_FILE}" "${TIMER_AT_FILE}"
+    clear_timer_state
   fi
 }
 
 schedule_restore() {
-  local secs="$1"
+  local secs="$1" token
+  command -v setsid >/dev/null 2>&1 || { echo "[ERROR] setsid 가 없어 자동 복원을 예약할 수 없습니다" >&2; return 1; }
   mkdir -p "${STATE_DIR}"
-  cancel_timer
+  token="$(date +%s)-$$-${RANDOM}"
+  echo "${token}" > "${TIMER_TOKEN_FILE}" || return 1
   # SSM 세션이 끊겨도 살아 있도록 새 세션(setsid) + HUP 무시(nohup)로 분리
-  setsid nohup bash -c "sleep ${secs} && PREWARM_FROM_TIMER=1 '${SCRIPT_PATH}' down" \
+  # 실행 권한에 의존하지 않도록 bash 로 직접 실행 (git 파일 모드가 644로 풀려도 복원 동작)
+  setsid nohup bash -c "sleep ${secs} && PREWARM_FROM_TIMER=1 PREWARM_TOKEN='${token}' bash '${SCRIPT_PATH}' down" \
     >>"${TIMER_LOG}" 2>&1 < /dev/null &
-  echo $! > "${TIMER_PID_FILE}"
-  date -d "+${secs} seconds" '+%Y-%m-%d %H:%M:%S' > "${TIMER_AT_FILE}"
+  echo $! > "${TIMER_PID_FILE}" || return 1
+  date -d "+${secs} seconds" '+%Y-%m-%d %H:%M:%S' > "${TIMER_AT_FILE}" || return 1
   log "자동 복원 예약: $(cat "${TIMER_AT_FILE}") (로그 ${TIMER_LOG})"
   log "관리 EC2가 재부팅되면 예약이 사라지므로 그 경우 직접 down 을 실행하세요"
 }
@@ -176,15 +201,33 @@ cmd_up() {
   [ "${web}" -ge "${WEB_BASE_MIN}" ] && [ "${web}" -le "${web_max}" ] ||
     die "--web 는 ${WEB_BASE_MIN}~${web_max} 범위여야 합니다"
 
+  take_lock
+  local prev_was prev_web
+  prev_was="$(so_field "${WAS_SCALER}" '.spec.minReplicaCount')"
+  prev_web="$(so_field "${WEB_SCALER}" '.spec.minReplicaCount')"
+  # 이전 예약(타이머)을 먼저 무효화: 새 값을 쓴 뒤 이전 타이머가 덮어쓰는 순서를 막음
+  cancel_timer
+
   log "사전 확장 시작: WAS ${was}개, WEB ${web}개 (앱 노드 현재 $(app_nodes)대)"
-  set_min "${WAS_SCALER}" "${was}"
-  set_min "${WEB_SCALER}" "${web}"
+  rollback() {
+    set_min "${WAS_SCALER}" "${prev_was:-${WAS_BASE_MIN}}" || true
+    set_min "${WEB_SCALER}" "${prev_web:-${WEB_BASE_MIN}}" || true
+    if [ "${prev_was:-0}" -gt "${WAS_BASE_MIN}" ] || [ "${prev_web:-0}" -gt "${WEB_BASE_MIN}" ]; then
+      echo "[WARN] 이전 사전 확장 값(WAS ${prev_was}, WEB ${prev_web})으로 되돌렸지만 자동 복원 예약은 없습니다. 'prewarm.sh down' 을 실행하세요" >&2
+    fi
+    die "$1"
+  }
+  set_min "${WAS_SCALER}" "${was}" || rollback "WAS minReplicaCount 변경 실패"
+  set_min "${WEB_SCALER}" "${web}" || rollback "WEB minReplicaCount 변경 실패. WAS 를 이전 값으로 되돌렸습니다"
 
   if [ "${hold_s}" -gt 0 ]; then
-    schedule_restore "${hold_s}"
+    schedule_restore "${hold_s}" || { clear_timer_state; rollback "자동 복원 예약 실패. 변경을 되돌렸습니다"; }
   else
-    log "--hold 0: 자동 복원 없음. 피크가 끝나면 반드시 'prewarm.sh down' 을 실행하세요 (노드 비용 지속)"
+    log "--hold 0: 자동 복원 없음(이전 예약도 취소됨). 피크가 끝나면 반드시 'prewarm.sh down' 을 실행하세요 (노드 비용 지속)"
   fi
+  rm -f "${RESTORE_FAILED_FILE}"
+  # Ready 대기(최대 timeout) 동안 타이머·down 이 막히지 않도록 잠금 해제
+  release_lock
 
   [ "${wait}" -eq 1 ] || { log "--no-wait: Ready 대기 없이 종료"; return; }
 
@@ -211,15 +254,29 @@ cmd_up() {
 
 cmd_down() {
   require_kubectl
-  # 타이머가 스스로 down 을 부른 경우에는 자기 자신을 죽이지 않도록 파일만 정리
+  take_lock
   if [ "${PREWARM_FROM_TIMER:-0}" = "1" ]; then
-    rm -f "${TIMER_PID_FILE}" "${TIMER_AT_FILE}"
+    # 타이머 소유권 확인: 그 사이 새 up 이 예약을 바꿨다면(토큰 불일치) 이 타이머는 아무것도 하지 않음
+    local current=""
+    [ -f "${TIMER_TOKEN_FILE}" ] && current="$(cat "${TIMER_TOKEN_FILE}")"
+    if [ -z "${PREWARM_TOKEN:-}" ] || [ "${current}" != "${PREWARM_TOKEN}" ]; then
+      log "이전 예약의 타이머라 복원을 건너뜁니다 (현재 예약이 새 up 으로 바뀜)"
+      return 0
+    fi
     log "자동 복원 실행"
   else
     cancel_timer
   fi
-  set_min "${WAS_SCALER}" "${WAS_BASE_MIN}"
-  set_min "${WEB_SCALER}" "${WEB_BASE_MIN}"
+  local ok=1
+  set_min "${WAS_SCALER}" "${WAS_BASE_MIN}" || { echo "[ERROR] ${WAS_SCALER} 복원 실패" >&2; ok=0; }
+  set_min "${WEB_SCALER}" "${WEB_BASE_MIN}" || { echo "[ERROR] ${WEB_SCALER} 복원 실패" >&2; ok=0; }
+  if [ "${ok}" -ne 1 ]; then
+    # 실패 사실을 남겨 status 에 표시 (타이머 예약 기록은 지우지 않음)
+    date '+%Y-%m-%d %H:%M:%S' > "${RESTORE_FAILED_FILE}"
+    die "평시 값 복원이 일부 실패했습니다. 'prewarm.sh down' 을 다시 실행하세요"
+  fi
+  clear_timer_state
+  rm -f "${RESTORE_FAILED_FILE}"
   log "평시 값(WAS ${WAS_BASE_MIN}, WEB ${WEB_BASE_MIN})으로 복원. 실제 축소는 HPA 안정화(300초) 이후 점진 진행"
 }
 
@@ -230,8 +287,12 @@ cmd_status() {
     echo "${so}: min $(so_field "${so}" '.spec.minReplicaCount') / max $(so_field "${so}" '.spec.maxReplicaCount')"
   done
   echo "WAS Ready $(ready_of "${WAS_WORKLOAD}"), WEB Ready $(ready_of "${WEB_WORKLOAD}"), 앱 노드 $(app_nodes)대"
-  if [ -f "${TIMER_PID_FILE}" ] && kill -0 "$(cat "${TIMER_PID_FILE}")" 2>/dev/null; then
+  if [ -f "${RESTORE_FAILED_FILE}" ]; then
+    echo "자동 복원: 실패($(cat "${RESTORE_FAILED_FILE}")) → 'prewarm.sh down' 을 다시 실행하세요"
+  elif [ -f "${TIMER_PID_FILE}" ] && kill -0 "$(cat "${TIMER_PID_FILE}")" 2>/dev/null; then
     echo "자동 복원 예정: $(cat "${TIMER_AT_FILE}")"
+  elif [ -f "${TIMER_AT_FILE}" ]; then
+    echo "자동 복원: 예약 기록($(cat "${TIMER_AT_FILE}"))은 있으나 타이머 프로세스가 없습니다(재부팅 등) → 'prewarm.sh down' 을 직접 실행하세요"
   else
     echo "자동 복원 예정: 없음"
   fi

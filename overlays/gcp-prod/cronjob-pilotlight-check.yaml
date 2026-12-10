@@ -22,7 +22,7 @@ spec:
     spec:
       # 재시도 없음: 주 1회 점검이라 첫 결과를 그대로 알림 (재시도 성공 시 "실패"만 남는 문제 방지)
       backoffLimit: 0
-      # 알림 컨테이너 대기(240초) + 전송 여유. WAS 이미지 pull 이 느린 노드에서 오탐(미기동 판정)을 줄이기 위해 여유를 둠
+      # 알림 컨테이너 대기(220초) + 전송 여유(curl 최대 15초). WAS 이미지 pull 이 느린 노드에서 오탐(미기동 판정)을 줄이기 위해 여유를 둠
       activeDeadlineSeconds: 300
       template:
         metadata:
@@ -43,6 +43,63 @@ spec:
             - name: shared
               emptyDir: {}
           containers:
+            # slack-notifier 를 먼저 둠: kubelet 은 목록 순서대로 이미지 pull·기동하므로, 점검 컨테이너 이미지 pull 지연과 무관하게 대기 타이머가 시작됨
+            - name: slack-notifier
+              image: curlimages/curl:8.11.1
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  # 대기 상한 220초: activeDeadlineSeconds(300) - 전송 여유(curl max 15초 + 기동 여유)
+                  # 이 컨테이너를 목록 맨 앞에 둬서 점검 컨테이너의 WAS 이미지 pull(느리거나 실패하는 바로 그 상황)보다 먼저 기동
+                  WAIT_SEC=0
+                  STATUS=""
+                  while [ ! -f /shared/done ]; do
+                    if [ "${WAIT_SEC}" -ge 220 ]; then
+                      # 점검 컨테이너가 끝나지 않음 = 시작 전 실패(ImagePullBackOff, 필수 시크릿 누락 등)로 간주하고 실패 알림
+                      STATUS="FAILED"
+                      DURATION="${WAIT_SEC}"
+                      STEP="점검 컨테이너 미기동(이미지 pull 또는 필수 시크릿 확인)"
+                      echo "[WARN] pilotlight-check completion marker timed out after ${WAIT_SEC}s."
+                      break
+                    fi
+                    sleep 1
+                    WAIT_SEC=$((WAIT_SEC + 1))
+                  done
+                  if [ -z "${STATUS}" ]; then
+                    . /shared/result.env
+                  fi
+                  if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
+                    echo "SLACK_WEBHOOK_URL not set; skipping Slack notification (STATUS=${STATUS}, DURATION=${DURATION}s)."
+                    exit 0
+                  fi
+                  if [ "${STATUS}" = "PASSED" ]; then
+                    MSG="[VetCore GKE Pilot Light 주간 점검] 성공 (소요시간: ${DURATION}초) - 이미지 Pull 및 ESO 시크릿 검증 통과"
+                  else
+                    MSG="[VetCore GKE Pilot Light 주간 점검] 실패 (소요시간: ${DURATION}초) - 실패 단계: ${STEP}"
+                  fi
+                  PAYLOAD="$(printf '{"text":"%s"}' "${MSG}")"
+                  if curl -fsS --connect-timeout 5 --max-time 15 -X POST -H 'Content-type: application/json' --data "${PAYLOAD}" "${SLACK_WEBHOOK_URL}" >/dev/null; then
+                    echo "Slack notification sent (STATUS=${STATUS}, DURATION=${DURATION}s)."
+                  else
+                    echo "[WARN] Slack webhook delivery failed (STATUS=${STATUS}, DURATION=${DURATION}s)."
+                  fi
+              envFrom:
+                - secretRef:
+                    name: vetcore-slack
+                    optional: true
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "50m"
+                  memory: "64Mi"
             - name: pilotlight-check
               image: vetcore/was
               imagePullPolicy: Always
@@ -98,57 +155,3 @@ spec:
                 limits:
                   cpu: "250m"
                   memory: "256Mi"
-            - name: slack-notifier
-              image: curlimages/curl:8.11.1
-              imagePullPolicy: IfNotPresent
-              command:
-                - /bin/sh
-                - -c
-                - |
-                  set -eu
-                  WAIT_SEC=0
-                  STATUS=""
-                  while [ ! -f /shared/done ]; do
-                    if [ "${WAIT_SEC}" -ge 240 ]; then
-                      # 점검 컨테이너가 끝나지 않음 = 시작 전 실패(ImagePullBackOff, 필수 시크릿 누락 등)로 간주하고 실패 알림
-                      STATUS="FAILED"
-                      DURATION="${WAIT_SEC}"
-                      STEP="점검 컨테이너 미기동(이미지 pull 또는 필수 시크릿 확인)"
-                      echo "[WARN] pilotlight-check completion marker timed out after ${WAIT_SEC}s."
-                      break
-                    fi
-                    sleep 1
-                    WAIT_SEC=$((WAIT_SEC + 1))
-                  done
-                  if [ -z "${STATUS}" ]; then
-                    . /shared/result.env
-                  fi
-                  if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
-                    echo "SLACK_WEBHOOK_URL not set; skipping Slack notification (STATUS=${STATUS}, DURATION=${DURATION}s)."
-                    exit 0
-                  fi
-                  if [ "${STATUS}" = "PASSED" ]; then
-                    MSG="[VetCore GKE Pilot Light 주간 점검] 성공 (소요시간: ${DURATION}초) - 이미지 Pull 및 ESO 시크릿 검증 통과"
-                  else
-                    MSG="[VetCore GKE Pilot Light 주간 점검] 실패 (소요시간: ${DURATION}초) - 실패 단계: ${STEP}"
-                  fi
-                  PAYLOAD="$(printf '{"text":"%s"}' "${MSG}")"
-                  if curl -fsS -X POST -H 'Content-type: application/json' --data "${PAYLOAD}" "${SLACK_WEBHOOK_URL}" >/dev/null; then
-                    echo "Slack notification sent (STATUS=${STATUS}, DURATION=${DURATION}s)."
-                  else
-                    echo "[WARN] Slack webhook delivery failed (STATUS=${STATUS}, DURATION=${DURATION}s)."
-                  fi
-              envFrom:
-                - secretRef:
-                    name: vetcore-slack
-                    optional: true
-              volumeMounts:
-                - name: shared
-                  mountPath: /shared
-              resources:
-                requests:
-                  cpu: "10m"
-                  memory: "32Mi"
-                limits:
-                  cpu: "50m"
-                  memory: "64Mi"
