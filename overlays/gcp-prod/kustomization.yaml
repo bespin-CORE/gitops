@@ -24,10 +24,10 @@ components:
 images:
   - name: vetcore/web
     newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/web
-    newTag: "sha-9592bc2"
+    newTag: "sha-4ea4793"
   - name: vetcore/was
     newName: asia-northeast3-docker.pkg.dev/<GCP_PROJECT_ID>/vetcore-gcp-prod-pri-cmn-ar/was
-    newTag: "sha-9592bc2"
+    newTag: "sha-4ea4793"
 
 patches:
   - path: configmap-patch.yaml
