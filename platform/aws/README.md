@@ -42,3 +42,21 @@ tolerations:
    * `aws_eks_node_group`에 `lifecycle { ignore_changes = [scaling_config[0].desired_size] }`를 적용해 일과 후 노드 축소/복구와 충돌하지 않게 합니다.
 3. **Karpenter `EC2NodeClass` AMI 고정**:
    * [`karpenter/ec2nodeclass.yaml`](karpenter/ec2nodeclass.yaml)은 `amiSelectorTerms`를 `al2023@v20261119` 등 검증된 버전 별칭으로 고정하며, `@latest`를 사용하지 않습니다.
+4. **복제본 2개 애드온의 노드 분리 (12/10)**:
+   * `coredns`, `metrics-server`, `ebs-csi-controller`는 `topologySpreadConstraints`(hostname, `DoNotSchedule`, `minDomains: 2`)로 시스템 노드 2대에 1개씩 배치합니다. 시스템 노드가 1대뿐이면 두 번째 복제본은 Pending으로 기다렸다가 두 번째 노드에 올라갑니다 (`infra/eks.tf` `system_spread_by_host`).
+
+## 3. 예약 오픈 사전 확장 ([`prewarm.sh`](prewarm.sh))
+
+예약 오픈 시각은 바뀔 수 있으므로 KEDA `cron` 대신 운영자가 오픈 전에 실행합니다. KEDA `minReplicaCount`를 임시로 올려 노드 기동·JVM 기동·워밍업·DB 커넥션 연결을 오픈 전에 끝냅니다.
+
+```bash
+./prewarm.sh setup                             # 최초 1회: Argo CD 예외(ScaledObject minReplicaCount) 라이브 반영
+./prewarm.sh up --was 8 --web 4 --hold 60m     # 오픈 15분 전 실행, 60분 뒤 평시 값(2/2)으로 자동 복원
+./prewarm.sh status                            # 최소/최대, Ready 수, 앱 노드 수, 자동 복원 예정 시각
+./prewarm.sh down                              # 즉시 복원 (자동 복원 예약도 취소)
+```
+
+* `--was` 상한은 KEDA `maxReplicaCount`(10)입니다. Hikari 20 x 10 = 200 연결로 RDS `max_connections` 633 안입니다.
+* KEDA 일시정지(`paused-replicas`, AWS 축소 루틴) 상태에서는 실행을 거부합니다.
+* 자동 복원은 관리 EC2의 백그라운드 타이머입니다. 관리 EC2가 재부팅되면 예약이 사라지므로 `status`로 확인하고 필요하면 `down`을 직접 실행합니다.
+* `minReplicaCount`를 내려도 실제 축소는 HPA 안정화(300초)·cooldown 이후 점진적으로 진행됩니다.

@@ -4,7 +4,10 @@ metadata:
   name: vetcore-was-pdb
   namespace: vetcore-prod
 spec:
-  minAvailable: 1
+  # 12/10 노드 집적(c6i.xlarge 노드당 WAS 최대 4개) 이후 minAvailable 1 이면 노드 Drain·Karpenter 통합 때
+  # 한 노드의 WAS 4개가 동시에 축출될 수 있음 → 한 번에 1개씩만 축출(대체 파드 Ready 후 다음 축출)
+  # 전체 축소 루틴의 drain --disable-eviction 은 PDB를 거치지 않으므로 영향 없음
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: vetcore-was
@@ -15,7 +18,8 @@ metadata:
   name: vetcore-web-pdb
   namespace: vetcore-prod
 spec:
-  minAvailable: 1
+  # WEB도 노드당 1개 강제를 풀었으므로 WAS와 같은 기준으로 한 번에 1개씩만 축출
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: vetcore-web

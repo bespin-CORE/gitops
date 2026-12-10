@@ -33,4 +33,11 @@ spec:
       kind: Rollout
       jsonPointers:
         - /spec/replicas
+    # 예약 오픈 사전 확장(platform/aws/prewarm.sh)이 KEDA 최소 개수를 임시로 올림 → selfHeal이 Git 값(2)으로 되돌리지 않게 예외
+    # RespectIgnoreDifferences=true 라 다른 변경으로 Sync 되어도 라이브 값 유지. 되돌리기는 prewarm.sh(down·--hold 자동 복원)가 책임
+    # 이 파일은 bootstrap-eks.sh 가 kubectl apply 로 등록하므로, 기존 클러스터에는 `prewarm.sh setup` 으로 라이브에 1회 반영
+    - group: keda.sh
+      kind: ScaledObject
+      jsonPointers:
+        - /spec/minReplicaCount
 

@@ -13,10 +13,12 @@ spec:
   maxReplicaCount: 10
   cooldownPeriod: 300
   triggers:
+    # 파드당 평균 CPU 사용량 600m(절대값) 기준. 12/10 request를 1000m→750m로 낮추면서 Utilization 60%(=450m)로
+    # 두면 더 일찍 확장되므로, 기존 확장 시점(1000m x 60% = 600m)을 그대로 유지하려고 AverageValue로 분리
     - type: cpu
-      metricType: Utilization
+      metricType: AverageValue
       metadata:
-        value: "60"
+        value: "600m"
   advanced:
     horizontalPodAutoscalerConfig:
       behavior:
