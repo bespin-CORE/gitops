@@ -11,16 +11,21 @@ spec:
   minReplicaCount: 2
   maxReplicaCount: 6
   cooldownPeriod: 300
+  # 지표 조회 3회 연속 실패(약 90초) 시 max(현재 개수, replicas)로 고정 = "현재 개수 유지"
+  # 12/10: replicas 3 -> 2(minReplicaCount 와 같게). 3이면 평시 2개에서 폴백 시 파드 1개가 추가되고,
+  #   그 새 파드가 지표 수집 전에 Ready 가 되면 아래 쿼리 가드(Ready 수 == 지표 파드 수)가 다시 실패해
+  #   재기동 직후 폴백이 풀리지 않고 3개로 고정되는 연쇄가 생길 수 있음(공부할내용 120 3번, 149 2.2절)
+  #   피크·사전 확장 중에는 현재 개수가 더 크므로 동작이 같고, 평시 2개는 2a·2c 분산으로 충분
   fallback:
     failureThreshold: 3
-    replicas: 3
+    replicas: 2
     behavior: currentReplicasIfHigher
   triggers:
     # VictoriaMetrics(Prometheus Agent 수집) Nginx stub_status 기반 요청 수 트리거
     - type: prometheus
       metadata:
         serverAddress: http://victoria-metrics.monitoring.svc.cluster.local:8428
-        threshold: "100"
+        threshold: "200"
         # Ready 파드 각각(on(pod))의 nginx-exporter 시계열이 모두 존재할 때만 합계 사용 (0 RPS 포함), 하나라도 빠지면 fallback 유도
         query: |
           sum(rate(nginx_http_requests_total{namespace="vetcore-prod",pod=~"vetcore-web-.*"}[1m]))
