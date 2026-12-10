@@ -50,7 +50,7 @@ kubectl -n monitoring port-forward svc/grafana 3000:80     # Ingress 가 안 될
 
 ## 운영 알림 GitOps 전환
 
-`cloudfront-alerting-values.yaml`은 기본 Grafana values 뒤에 명시적으로 추가합니다. 1~9번에 해당하는 11개 규칙은 모두 `isPaused: true`이며 평가 그룹 간격은 1분입니다. 대상은 AWS EKS의 `monitoring` 및 아래 표의 운영 리소스입니다. 독립 VictoriaMetrics 장애 알림(#10)은 이 파일의 범위 밖입니다.
+`cloudfront-alerting-values.yaml`은 기본 Grafana values 뒤에 명시적으로 추가합니다. 1~9번에 해당하는 11개 규칙은 운영 EKS 실환경 프로비저닝 검증 후 모두 `isPaused: false`(활성)로 전환했으며 평가 그룹 간격은 1분입니다. 대상은 AWS EKS의 `monitoring` 및 아래 표의 운영 리소스입니다. 독립 VictoriaMetrics 장애 알림(#10)은 이 파일의 범위 밖입니다.
 
 기준은 첨부 **모니터링 요청 요소 (성능 테스트 지표)**와 후속 승인입니다. #2는 20% 초과 및 1분 대기, #9 연결 수는 500 초과, #1–2는 Critical, #3–9는 Warning을 적용했습니다. 실제 전체 PromQL 및 데이터소스 쿼리는 `cloudfront-alerting-values.yaml`의 각 규칙 `data[A]`에 있습니다.
 
