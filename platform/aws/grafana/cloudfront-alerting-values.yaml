@@ -27,7 +27,7 @@ alerting:
             title: VetCore 운영 CloudFront 5xx 오류율
             condition: C
             for: 1m
-            isPaused: true
+            isPaused: false
             # 기존 규칙이 운영 인벤토리에 있으면 전환 전에 No Data와 Error 설정을 대조합니다.
             noDataState: NoData
             execErrState: Error
@@ -109,7 +109,7 @@ alerting:
             title: VetCore 운영 WAS 5xx 오류율
             condition: C
             for: 5m
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -165,7 +165,7 @@ alerting:
             title: VetCore 운영 WEB ALB 비정상 타깃
             condition: C
             for: 5m
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -241,7 +241,7 @@ alerting:
             title: VetCore 운영 EKS Pending 파드
             condition: C
             for: 10m
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -295,7 +295,7 @@ alerting:
             title: VetCore 운영 EKS 컨테이너 재시작
             condition: C
             for: 0s
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -352,7 +352,7 @@ alerting:
             title: VetCore 운영 EKS NotReady 노드
             condition: C
             for: 5m
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -406,7 +406,7 @@ alerting:
             title: VetCore 운영 EKS 노드 CPU request
             condition: C
             for: 5m
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -465,7 +465,7 @@ alerting:
             title: VetCore 운영 EKS 노드 메모리 request
             condition: C
             for: 5m
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -524,7 +524,7 @@ alerting:
             title: VetCore 운영 WAS Rollout Degraded 또는 Aborted
             condition: C
             for: 0s
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -586,7 +586,7 @@ alerting:
             title: VetCore 운영 MySQL exporter 접속 실패
             condition: C
             for: 0s
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
@@ -640,7 +640,7 @@ alerting:
             title: VetCore 운영 MySQL 연결 수
             condition: C
             for: 0s
-            isPaused: true
+            isPaused: false
             noDataState: NoData
             execErrState: Error
             notification_settings:
