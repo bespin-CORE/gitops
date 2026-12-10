@@ -80,7 +80,7 @@ kubectl -n monitoring port-forward svc/grafana 3000:80     # Ingress 가 안 될
 
 신규 규칙은 직접 수신처를 선택합니다. 운영 정책 트리를 파일로 관리하는 설정은 추가하지 않았습니다. 기존 정책의 그룹화·반복·음소거가 필요하면 대상 규칙의 `notification_settings`를 별도로 검토합니다. [Grafana 알림 라우팅](https://grafana.com/docs/grafana/latest/alerting/fundamentals/notifications/)
 
-전용 테스트 수신처는 확인되지 않았습니다. 기존 CloudFront 메시지 템플릿의 `notification_test=true` 표시 분기는 로컬 fixture에만 사용하며, 새 운영 규칙에는 테스트 라벨이나 수신처를 추가하지 않습니다. CloudFront 발화 본문은 Reduce B 비율, KST 발화 시각, 첫 확인과 담당을 표시합니다. 해제 본문은 대상, KST 해제 시각, 지속 시간과 링크를 표시합니다. 담당과 런북 주소는 운영 확인이 필요합니다.
+전용 테스트 수신처는 확인되지 않았습니다. 템플릿의 `notification_test=true` 표시 분기(`[TEST]`)는 로컬 fixture에만 사용하며, 운영 규칙에는 테스트 라벨이나 수신처를 추가하지 않습니다. Critical·Warning 두 수신처 모두 통합 템플릿 `vetcore.slack.title`·`vetcore.slack.text`를 사용합니다. 제목은 `🔴 [발생]`/`🟢 [해제]` + 규칙 이름입니다. 발화 본문은 대상 라벨(node·pod·rollout·CloudFront 배포), 규칙별 `metric_value`(CloudFront는 `error_rate`)와 `summary`, KST 발화 시각, `first_check`, `owner`, Grafana 링크를 표시하며 raw `ValueString`은 노출하지 않습니다. 해제 본문은 대상, KST 해제 시각, 반올림한 지속 시간(초·분)과 링크를 표시합니다. 담당과 런북 주소는 운영 확인이 필요합니다.
 
 ### 배포 경로 연결
 
