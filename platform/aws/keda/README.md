@@ -14,7 +14,7 @@ operator · metricsServer · webhooks 각 1개, 전부 시스템 노드. 차트�
 | 대상 | 트리거 | 파드 수 | 늘리기 / 줄이기 |
 | --- | --- | --- | --- |
 | Rollout `vetcore-was` | CPU 60% | 2 ~ 10 | 60초 안정화 후 분당 +2 / 300초 안정화 |
-| Deployment `vetcore-web` | Nginx 요청 수 100 rps/파드 (VictoriaMetrics) | 2 ~ 6 | 30초 후 분당 +2 / 300초 후 분당 −1 |
+| Deployment `vetcore-web` | Nginx 요청 수 200 rps/파드 (VictoriaMetrics) | 2 ~ 6 | 30초 후 분당 +2 / 300초 후 분당 −1 |
 
 - WEB 은 지표가 일부 빠지면 0으로 보지 않고 **에러로 처리해 현재 개수를 유지**합니다 (`fallback`: `replicas: 2` + `currentReplicasIfHigher`). 지표 누락 때문에 줄어드는 사고를 막습니다. 폴백이 파드를 늘리지 않게 해(12/10, 3 → 2) 새 파드 기동 중 가드가 다시 실패해 3개로 고정되는 연쇄를 막습니다.
 - WAS 상한 10은 RDS 연결 수(파드당 HikariCP 10)를 고려한 값입니다. 부하 테스트 후 확정합니다.
