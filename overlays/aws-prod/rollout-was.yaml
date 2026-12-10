@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/name: was
     app.kubernetes.io/part-of: vetcore
 spec:
-  replicas: 2
+  replicas: 0
   revisionHistoryLimit: 3
   # workloadRef 사용 시에도 Argo Rollouts CRD 스펙상 selector 필수
   selector:
