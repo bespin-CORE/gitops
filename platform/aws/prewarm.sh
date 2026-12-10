@@ -144,8 +144,10 @@ schedule_restore() {
   echo "${token}" > "${TIMER_TOKEN_FILE}" || return 1
   # SSM 세션이 끊겨도 살아 있도록 새 세션(setsid) + HUP 무시(nohup)로 분리
   # 실행 권한에 의존하지 않도록 bash 로 직접 실행 (git 파일 모드가 644로 풀려도 복원 동작)
+  # 9>&-: take_lock 의 잠금 파일 핸들(fd 9)을 타이머에 물려주지 않음. 물려주면 타이머가 hold 시간 내내 잠금을 쥐고 있어
+  #       수동 down·새 up 이 잠금 대기 후 실패하고, 타이머 자신의 down 도 자기 잠금에 막힘 (flock 은 열린 파일 단위 잠금)
   setsid nohup bash -c "sleep ${secs} && PREWARM_FROM_TIMER=1 PREWARM_TOKEN='${token}' bash '${SCRIPT_PATH}' down" \
-    >>"${TIMER_LOG}" 2>&1 < /dev/null &
+    >>"${TIMER_LOG}" 2>&1 < /dev/null 9>&- &
   echo $! > "${TIMER_PID_FILE}" || return 1
   date -d "+${secs} seconds" '+%Y-%m-%d %H:%M:%S' > "${TIMER_AT_FILE}" || return 1
   log "자동 복원 예약: $(cat "${TIMER_AT_FILE}") (로그 ${TIMER_LOG})"
