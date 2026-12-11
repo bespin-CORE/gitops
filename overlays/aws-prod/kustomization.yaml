@@ -27,10 +27,10 @@ components:
 images:
   - name: vetcore/web
     newName: <AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/web
-    newTag: "sha-613ee64"
+    newTag: "sha-946ed27"
   - name: vetcore/was
     newName: <AWS_ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/vetcore/was
-    newTag: "sha-613ee64"
+    newTag: "sha-946ed27"
 
 # aws-prod에서는 Rollout(workloadRef)이 base/was Deployment 템플릿을 참조하므로 Deployment replicas만 0으로 유지
 # 다중 AZ(2a·2c) 고가용성을 위해 aws-prod는 DoNotSchedule로 강제 분산 (단일 존 GKE gcp-prod는 base ScheduleAnyway 유지)
