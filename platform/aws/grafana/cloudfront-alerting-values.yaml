@@ -38,10 +38,10 @@ alerting:
               severity: critical
               service: cloudfront
             annotations:
-              error_rate: '{{ `{{ range $ref, $result := $values }}{{ if eq $ref "B" }}{{ printf "%.2f%%" $result.Value }}{{ end }}{{ end }}` }}'
+              error_rate: '{{ `{{ with $values.B }}{{ printf "%.2f%%" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               summary: CloudFront 5xx 오류율(Reduce B)이 20%를 1분간 초과했습니다.
               first_check: CloudFront Requests와 ALB HTTPCode_ELB_5XX_Count·HTTPCode_Target_5XX_Count를 같은 시간대로 비교합니다.
-              owner: "오민희 (네트워크·DR) · #vetcore-alerts-critical 스레드"
+              owner: "<@U0CQX6Y8C6M> (네트워크·DR) · #vetcore-alerts-critical 스레드"
               __dashboardUid__: vetcore-perf-aws-edge-data
               __panelId__: "2"
             data:
@@ -123,9 +123,9 @@ alerting:
               service: was
             annotations:
               summary: 운영 WAS HTTP 5xx가 전체 관측 요청의 5%를 5분간 초과했습니다.
-              metric_value: '{{ `{{ printf "%.2f%%" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.2f%%" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: Grafana APM 대시보드 5xx URI와 Rollout 상태, WAS 로그(CloudWatch Logs)를 확인합니다.
-              owner: "이지형 (WAS·K8s) · #vetcore-alerts-critical 스레드"
+              owner: "<@U0CQP13UU4B> (WAS·K8s) · #vetcore-alerts-critical 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -182,9 +182,9 @@ alerting:
               service: web-alb
             annotations:
               summary: WEB 타깃 그룹의 UnHealthyHostCount Minimum이 5분간 1 이상입니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.B.Value }}` }}'
+              metric_value: '{{ `{{ with $values.B }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: kubectl -n vetcore-prod get pods -l app=vetcore-web 와 타깃 그룹 헬스체크 사유를 확인합니다.
-              owner: "오민희 (네트워크·DR) / 유현하 (Web·K8s) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQX6Y8C6M> (네트워크·DR) / <@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_CLOUDFRONT_DATASOURCE_UID}
@@ -261,9 +261,9 @@ alerting:
               service: eks
             annotations:
               summary: 동일 EKS 파드 UID가 Pending 상태로 10분간 관측됐습니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: kubectl describe pod 이벤트에서 스케줄 실패 사유와 Karpenter NodePool 한도를 확인합니다.
-              owner: "유현하 (Web·K8s) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -318,9 +318,9 @@ alerting:
               service: eks
             annotations:
               summary: 동일 EKS 파드 UID에서 지난 15분간 일반 컨테이너 재시작 증가량 합계가 3 이상입니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: kubectl logs --previous 와 Last State 종료 사유(OOMKilled·프로브 실패)를 확인합니다.
-              owner: "유현하 (Web·K8s) / 이지형 (WAS·K8s) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQV5JKV18> (Web·K8s) / <@U0CQP13UU4B> (WAS·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -378,9 +378,9 @@ alerting:
               service: eks
             annotations:
               summary: 동일 EKS 노드의 Ready 상태가 False 또는 Unknown으로 5분간 관측됐습니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: kubectl describe node 조건과 EC2 상태 검사, Karpenter 중단 이벤트를 확인합니다.
-              owner: "유현하 (Web·K8s) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -435,9 +435,9 @@ alerting:
               service: eks
             annotations:
               summary: 노드의 일반 컨테이너 CPU request 합계가 노드 allocatable의 90%를 초과했습니다.
-              metric_value: '{{ `{{ printf "%.2f%%" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.2f%%" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: 노드별 파드 CPU request 합계와 KEDA 확장 상태, NodePool limits 여유를 확인합니다.
-              owner: "유현하 (Web·K8s) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -497,9 +497,9 @@ alerting:
               service: eks
             annotations:
               summary: 노드의 일반 컨테이너 메모리 request 합계가 노드 allocatable의 90%를 초과했습니다.
-              metric_value: '{{ `{{ printf "%.2f%%" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.2f%%" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: 노드별 파드 메모리 request 합계와 KEDA 확장 상태, NodePool limits 여유를 확인합니다.
-              owner: "유현하 (Web·K8s) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -559,9 +559,9 @@ alerting:
               service: was-rollout
             annotations:
               summary: 운영 WAS Rollout의 현재 세대가 Degraded 또는 Aborted 상태입니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: kubectl argo rollouts get rollout vetcore-was -n vetcore-prod 로 AnalysisRun 실패 사유를 확인합니다.
-              owner: "이지형 (WAS·K8s) / 김성현 (CI/CD·GitOps) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQP13UU4B> (WAS·K8s) / <@U0CPEPAV0P4> (CI/CD·GitOps) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -624,9 +624,9 @@ alerting:
               service: mysql
             annotations:
               summary: 운영 mysqld-exporter가 구성된 MySQL 대상에 접속하거나 ping하지 못했습니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: mysqld-exporter 로그와 RDS 상태, SG 인바운드 및 exporter 계정 시크릿을 확인합니다.
-              owner: "설동화 (DB·Monitoring) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQDS3V3JT> (DB·Monitoring) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -681,9 +681,9 @@ alerting:
               service: mysql
             annotations:
               summary: 운영 MySQL의 열린 연결 수 Threads_connected가 500을 초과했습니다.
-              metric_value: '{{ `{{ printf "%.0f" $values.A.Value }}` }}'
+              metric_value: '{{ `{{ with $values.A }}{{ printf "%.0f" .Value }}{{ else }}데이터 없음{{ end }}` }}'
               first_check: WAS 파드 수×HikariCP 10과 RDS max_connections, 장기 실행 세션을 확인합니다.
-              owner: "설동화 (DB·Monitoring) · #vetcore-alerts-warning 스레드"
+              owner: "<@U0CQDS3V3JT> (DB·Monitoring) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
                 datasourceUid: ${VETCORE_VM_DATASOURCE_UID}
@@ -747,23 +747,36 @@ alerting:
     # 통합 Slack 템플릿: Critical·Warning 수신처 11개 규칙이 같은 한국어 형식을 씁니다.
     # 발화는 대상·지표값(metric_value/error_rate)·요약·KST 발화 시각·첫 확인·담당·Grafana 링크,
     # 해제는 대상·KST 해제 시각·반올림한 지속 시간·Grafana 링크만 표시합니다(raw ValueString 미노출).
+    # 담당(owner, <@U...> 멘션)은 발화 블록에만 넣어 해제 알림이 다시 멘션하지 않게 합니다.
+    # DatasourceNoData/DatasourceError는 임계 초과 요약 대신 "데이터 없음"/"조회 오류" 문구로 표시하고,
+    # 여러 알림이 한 메시지로 묶이면 알림마다 규칙 이름 머리줄을 넣어 중복처럼 보이지 않게 합니다.
+    # 지표값 annotation은 `with $values.X`로 nil을 막아 %!f(<nil>)이 렌더링되지 않게 합니다.
     templates:
       - orgId: 1
         name: vetcore-cloudfront-gitops
         template: |
-          {{ `{{ define "vetcore.slack.title" }}{{ if eq .Status "resolved" }}🟢 [해제] {{ else }}🔴 [발생] {{ end }}{{ range .Alerts }}{{ if eq (index .Labels "notification_test") "true" }}[TEST] {{ break }}{{ end }}{{ end }}{{ or (index .CommonLabels "alertname") (index .CommonLabels "rulename") }}{{ end }}` }}
+          {{ `{{ define "vetcore.slack.title" }}{{ $an := index .CommonLabels "alertname" }}{{ $rn := or (index .CommonLabels "rulename") $an }}{{ if eq $an "DatasourceNoData" }}{{ if eq .Status "resolved" }}🟢 [복구] {{ else }}⚠️ [데이터 없음] {{ end }}{{ $rn }}{{ else if eq $an "DatasourceError" }}{{ if eq .Status "resolved" }}🟢 [복구] {{ else }}⚠️ [조회 오류] {{ end }}{{ $rn }}{{ else }}{{ if eq .Status "resolved" }}🟢 [해제] {{ else }}🔴 [발생] {{ end }}{{ range .Alerts }}{{ if eq (index .Labels "notification_test") "true" }}[TEST] {{ break }}{{ end }}{{ end }}{{ or $an (index .CommonLabels "rulename") }}{{ end }}{{ end }}` }}
           {{ `{{ define "vetcore.slack.target" }}{{ if eq (index .Labels "service") "cloudfront" }}*대상* bespin-core.cloud / EMRO4VK7RSTJC (Global){{ else if index .Labels "node" }}*대상* node {{ index .Labels "node" }}{{ else if index .Labels "pod" }}*대상* {{ index .Labels "namespace" }}/{{ index .Labels "pod" }}{{ else if index .Labels "rollout" }}*대상* {{ index .Labels "namespace" }}/rollout {{ index .Labels "rollout" }}{{ else if index .Labels "namespace" }}*대상* namespace {{ index .Labels "namespace" }}{{ end }}{{ end }}` }}
           {{ `{{ define "vetcore.slack.link" }}<{{ if .DashboardURL }}{{ .DashboardURL }}{{ else }}{{ .GeneratorURL }}{{ end }}|Grafana에서 규칙 보기>{{ with index .Annotations "runbook_url" }} · <{{ . }}|런북>{{ end }}{{ end }}` }}
-          {{ `{{ define "vetcore.slack.text" }}{{ range .Alerts }}{{ if eq .Status "resolved" -}}
+          {{ `{{ define "vetcore.slack.text" }}{{ range .Alerts }}{{ $an := index .Labels "alertname" }}{{ if gt (len $.Alerts) 1 -}}
+          ━━ *{{ or (index .Labels "rulename") $an }}* ({{ if eq .Status "resolved" }}해제{{ else }}발생{{ end }}) ━━
+          {{ end }}{{ if eq .Status "resolved" -}}
           {{ template "vetcore.slack.target" . }}
           *해제 시각* {{ .EndsAt | tz "Asia/Seoul" | date "01/02 15:04 KST" }}
           *알림 지속* {{ $d := .EndsAt.Sub .StartsAt }}{{ if ge $d.Seconds 60.0 }}{{ printf "%.0f분" $d.Minutes }}{{ else }}{{ printf "%.0f초" $d.Seconds }}{{ end }}
           {{ template "vetcore.slack.link" . }}
           {{ else -}}
           {{ template "vetcore.slack.target" . }}
+          {{ if eq $an "DatasourceNoData" -}}
+          *현재 값* 데이터 없음 (NoData)
+          *요약* 메트릭이 수집되지 않았습니다 (exporter·대상 파드·야간 중지 여부 확인)
+          {{ else if eq $an "DatasourceError" -}}
+          *현재 값* 조회 오류 (DatasourceError)
+          *요약* 데이터소스 쿼리 실행 중 오류가 발생했습니다.
+          {{ else -}}
           *현재 값* {{ with index .Annotations "metric_value" }}{{ . }}{{ else }}{{ with index .Annotations "error_rate" }}{{ . }}{{ else }}평가값 없음{{ end }}{{ end }}
           {{ with index .Annotations "summary" }}*요약* {{ . }}
-          {{ end }}*발화 시각* {{ .StartsAt | tz "Asia/Seoul" | date "01/02 15:04 KST" }}
+          {{ end }}{{ end }}*발화 시각* {{ .StartsAt | tz "Asia/Seoul" | date "01/02 15:04 KST" }}
           {{ with index .Annotations "first_check" }}*첫 확인* {{ . }}
           {{ end }}{{ with index .Annotations "owner" }}*담당·연락* {{ . }}
           {{ end }}{{ template "vetcore.slack.link" . }}
