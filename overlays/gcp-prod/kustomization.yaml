@@ -39,7 +39,7 @@ patches:
     patch: |-
       - op: replace
         path: /spec/replicas
-        value: 2
+        value: 0
       - op: add
         path: /spec/template/spec/nodeSelector
         value:
@@ -57,7 +57,7 @@ patches:
     patch: |-
       - op: replace
         path: /spec/replicas
-        value: 2
+        value: 0
       - op: add
         path: /spec/template/spec/nodeSelector
         value:
