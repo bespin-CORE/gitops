@@ -67,7 +67,21 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
         value: 3
-      # WAS 자원(request 750m/1536Mi, limit 1500m/1536Mi)은 12/10부터 base/was/deployment.yaml 공통값 (gcp-prod 와 동일)
+      # WAS CPU(request 750m, limit 1500m)는 base/was/deployment.yaml 공통값 (gcp-prod 와 동일)
+      # WAS 메모리 1536Mi → 1280Mi(request = limit, aws-prod만): 12/11
+      #   - 근거: 12~14차 부하테스트(2,000 RPS) 파드 최대 working set 833MiB, 최근 24시간 최대 848MiB, 힙 사용 최대 395MiB
+      #   - c6i.large(할당 가능 3140Mi, DaemonSet 약 200Mi)에서 1536Mi는 WAS 1개만 들어가 WAS 10개 = 노드 약 10대.
+      #     1280Mi면 WAS 2개(2560Mi + 200Mi)가 들어감. request = limit 유지(메모리 과다 할당·노드 압박 축출 방지)
+      #   - 1Gi 대신 1280Mi: 최대 working set 대비 여유 약 35%(1Gi는 약 18%). 장시간(60분 이상) 추세는 미측정
+      #   - 힙 상한은 Dockerfile MaxRAMPercentage 60 기준 약 920Mi → 약 768Mi로 줄어듦(실측 힙 최대 395MiB)
+      #   - CPU는 그대로(750m/1500m): large 노드 할당 가능 CPU 1930m에 WAS 2개(1500m) + DaemonSet(280m)
+      #   - gcp-prod는 세션을 JVM 메모리에 저장(VETCORE_SESSION_MODE=memory)하고 e2-standard-4(16GiB)라 1536Mi 유지
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 1280Mi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 1280Mi
   # Hikari 풀 20(앱 기본 10) + 예약/취소 벌크헤드 12(app 벌크헤드 릴리스 배포 후 조회 최소 8 보장):
   #   연결 예산: 평시 WAS 최대 10 x 20 = 200, 카나리 25% 서지 최대 13 x 20 = 260 <= RDS(db.m6i.large) max_connections 633. GCP(Cloud SQL)는 용량 확인 전이라 aws-prod만 적용
   - target:

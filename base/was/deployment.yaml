@@ -60,6 +60,7 @@ spec:
           #   G1GC는 JAVA_TOOL_OPTIONS(-XX:+UseG1GC)로 고정이라 GC 선택은 바뀌지 않음
           # - 메모리 request 1Gi→1536Mi(=limit): 5차 실측 최대 804MiB. 메모리는 남는 자원이라 request=limit로
           #   메모리 과다 할당(노드 메모리 압박 시 축출) 위험을 줄임. 힙 상한은 Dockerfile MaxRAMPercentage 60(약 920Mi)
+          #   12/11: aws-prod는 overlay에서 1280Mi(request = limit)로 낮춤(c6i.large 집적, 근거는 overlays/aws-prod/kustomization.yaml)
           resources:
             requests:
               cpu: "750m"

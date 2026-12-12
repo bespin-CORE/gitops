@@ -29,14 +29,16 @@ spec:
         # - 기존 m6i.large(1:4) 단일 고정: WAS request 1000m 기준 노드당 WAS 1개만 들어가고 메모리 약 80%가 남음
         #   (2차 부하테스트 WAS 10개 = 노드 10대). WAS limit 2000m가 노드 전체 CPU와 같아 노드 CPU 100%·Probe 지연도 발생
         #   → 12/10 WAS limit 1500m로 낮춤(base/was/deployment.yaml). 평시 c6i.large에서도 노드 CPU 일부가 남음
-        # - c6i.xlarge(4 vCPU/8 GiB): WAS(750m/1536Mi) 4개 + WEB 1개 수용, 평시(WAS·WEB 각 2)는 c6i.large 선택 가능
-        # - 2xlarge 이상 제외: 노드 1대 장애 시 잃는 WAS 수(장애 범위) 상한을 4개 수준으로 제한
+        # - 12/11 large만 허용(xlarge 제외): 14차 부하테스트 2회차에서 c6i.xlarge 1대에 WAS 4개(request 3000m)가 몰려
+        #   노드 CPU 100%, 해당 파드 서버 p95 2.8s(나머지 60~74ms) → 로그인 p95 2.57s. WAS 실사용 0.9~1.0코어 x 4가 노드 용량 초과
+        #   large(할당 가능 1930m)는 WAS 최대 2개(750m x 2 + DaemonSet 280m)라 같은 쏠림이 구조적으로 생기지 않음
+        #   WAS 2개가 들어가려면 메모리 request가 1280Mi 이하여야 함(overlays/aws-prod WAS 패치)
         - key: karpenter.k8s.aws/instance-family
           operator: In
           values: ["c6i"]
         - key: karpenter.k8s.aws/instance-size
           operator: In
-          values: ["large", "xlarge"]
+          values: ["large"]
   limits:
     cpu: "32"
     memory: "128Gi"
