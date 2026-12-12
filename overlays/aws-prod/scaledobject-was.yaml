@@ -9,8 +9,10 @@ spec:
     kind: Rollout
     name: vetcore-was
   minReplicaCount: 2
-  # JMeter 및 RDS db.m6i.large(max_connections) 실측 후 최종 상한 확정
-  maxReplicaCount: 10
+  # 12/11 10 → 14: 12~14차 부하테스트에서 상한 10에 닿아 KEDA 계산값(약 12~17)을 못 따라감 → 파드당 CPU 0.73코어 이상
+  #   large 노드 1대에 WAS 2개 구성에서는 파드당 CPU가 600m 근처여야 노드 CPU 여유가 남음
+  #   커넥션: Hikari 20 x 14 = 280, 카나리 25% 추가 시 약 360 < RDS db.m6i.large max_connections 633
+  maxReplicaCount: 14
   cooldownPeriod: 300
   triggers:
     # 파드당 평균 CPU 사용량 600m(절대값) 기준. 12/10 request를 1000m→750m로 낮추면서 Utilization 60%(=450m)로
@@ -25,7 +27,6 @@ spec:
         scaleDown:
           stabilizationWindowSeconds: 300
         # 10일차 k6: 60초당 2파드 제한으로 30초 만에 2배 뛰는 부하를 못 따라감 -> 대기 0초, 30초마다 4개 또는 100% 중 큰 쪽
-        # 최대 파드 수(maxReplicaCount 10)는 그대로라 RDS 커넥션 상한(약 130)은 변하지 않음
         scaleUp:
           stabilizationWindowSeconds: 0
           selectPolicy: Max
