@@ -40,4 +40,10 @@ spec:
       kind: ScaledObject
       jsonPointers:
         - /spec/minReplicaCount
+    # 매일 09:30 prewarm-sync CronJob 이 당일 오픈 일정에 맞춰 up/down CronJob 의 schedule·suspend 를 갱신함
+    - group: batch
+      kind: CronJob
+      jsonPointers:
+        - /spec/schedule
+        - /spec/suspend
 
