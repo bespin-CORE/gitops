@@ -38,7 +38,7 @@ GCP DR(Pilot Light)용입니다. 평소에는 **앱 파드 0개로 형상만 맞
 
 ## DR 전환 때 (요약)
 
-RDS SG 차단 → DMS 지연 0 확인 → Cloud SQL 승격 → **이 폴더 replicas `0 → 2` PR** → 머지로 GKE 기동 → LB 백엔드 NEG 전환 → 헬스체크 반전으로 트래픽 전환. 자세한 순서는 Notion DR 런북을 따릅니다.
+RDS SG 차단 → DMS 지연 0 확인 → Cloud SQL 승격 → **GKE `kubectl scale`로 web·was `0 → 2` 기동** → LB 백엔드 NEG 전환 → 헬스체크 반전으로 트래픽 전환. 자세한 순서는 Notion DR 런북을 따릅니다. (`vetcore-gcp-prod` Application은 `Deployment` `/spec/replicas`를 `ignoreDifferences`로 제외해 자동 동기화를 켠 채 수동 확장을 유지합니다.)
 
 ## 확인
 
