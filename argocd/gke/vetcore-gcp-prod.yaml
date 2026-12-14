@@ -21,4 +21,11 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+  ignoreDifferences:
+    # DR 전환 시 kubectl scale 로 web·was 파드 수를 조절하므로 automated·selfHeal 이 Git 값(0)으로 되돌리지 않게 예외 처리
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
 

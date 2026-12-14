@@ -14,10 +14,12 @@ Argo CD 가 **무엇을 어디에 배포할지** 적은 Application 정의입니
 
 공통: 자동 동기화(`prune`, `selfHeal`), `CreateNamespace=true`, 프로젝트 `default`.
 
-## `vetcore-aws-prod` 만의 설정
+## `vetcore-aws-prod` · `vetcore-gcp-prod` 차이 관리 설정
 
-- **`ignoreDifferences` `/spec/replicas`** (Deployment, Rollout) + `RespectIgnoreDifferences=true`: KEDA 가 늘린 replicas 를 Argo CD 가 Git 값으로 되돌리지 않게 합니다.
-- **계정 ID 주입:** Git 에는 없고, 클러스터 안 Application 에만 `spec.source.kustomize.patches` 로 ConfigMap `vetcore-aws-account` 값을 넣습니다.
+- **`ignoreDifferences` `/spec/replicas` + `RespectIgnoreDifferences=true`**:
+  - `vetcore-aws-prod`: Deployment·Rollout의 `/spec/replicas`를 제외해 KEDA가 늘린 replicas를 Argo CD가 되돌리지 않게 합니다.
+  - `vetcore-gcp-prod`: Deployment의 `/spec/replicas`를 제외해 DR 전환 시 `kubectl scale`로 올린 replicas를 Argo CD 자동 동기화(`selfHeal`)가 0으로 되돌리지 않게 합니다.
+- **계정 ID / 프로젝트 ID 주입 (`vetcore-aws-prod` / `vetcore-gcp-prod`)**: Git 에는 두지 않고, 클러스터 안 Application 에만 `spec.source.kustomize.patches` 로 ConfigMap 값을 넣습니다.
 
 ```bash
 # 보통은 bootstrap-eks.sh 가 처리. 직접 적용하면 계정 ID 패치가 빠지므로 쓰지 않음
