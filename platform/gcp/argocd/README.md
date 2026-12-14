@@ -10,11 +10,11 @@ GKE 의 **독립 Argo CD** 입니다. AWS 가 통째로 죽어도 GCP 쪽 배포
 - dex·notifications 끔
 - 컴포넌트(controller·server·repoServer·redis·applicationSet)마다 작은 requests·limits. `e2-standard-2` 1대에 ESO 와 같이 올리는 기준입니다.
 - `global.nodeSelector`(`node-role: system`)·`tolerations`로 시스템 노드풀(`np-system`)에 고정 배치 (DR 중 `np-app` 노드에 올라가 축소를 막는 현상 방지)
-- `configs.cm.timeout.reconciliation: 60s` (기본 180초에서 단축해 DR 전환 PR 반영 지연 최소화)
+- `configs.cm.timeout.reconciliation: 60s` (기본 180초에서 단축해 GitOps 변경 반영 지연 최소화)
 
 ## 관리하는 것
 
-Application `vetcore-gcp-prod` → `overlays/gcp-prod` (평소 replicas 0). DR 전환 때 이 경로의 replicas 를 PR 로 올리면 이 Argo CD 가 앱을 띄웁니다.
+Application `vetcore-gcp-prod` → `overlays/gcp-prod` (초기 replicas 0). `Deployment` `/spec/replicas`는 `ignoreDifferences`와 `RespectIgnoreDifferences=true`로 제외되어, DR 전환 시 `kubectl scale`로 파드를 기동해도 `selfHeal`이 되돌리지 않습니다.
 
 ## 확인
 

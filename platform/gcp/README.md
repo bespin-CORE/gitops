@@ -10,7 +10,7 @@ GCP DR Standby 클러스터(`vetcore-gcp-prod-pri-app-gke`, `asia-northeast3-a`)
 
 1. **Argo CD** (`argocd` 네임스페이스 — [`argocd/values.yaml`](argocd/values.yaml), [`../../argocd/gke/vetcore-gcp-prod.yaml`](../../argocd/gke/vetcore-gcp-prod.yaml))
    - AWS EKS Argo CD와 독립 설치해 AWS 리전 장애 시에도 GCP 배포 제어권을 유지합니다.
-   - 평시에는 `overlays/gcp-prod`를 `replicas: 0` 상태로 동기화하고, DR 전환 시 PR 승인 머지로 `0 ➔ 2`대 기동합니다.
+   - 평시에는 `overlays/gcp-prod`를 `replicas: 0` 상태로 동기화하고, DR 전환 시 `kubectl scale`로 `0 ➔ 2`대 기동합니다(`/spec/replicas`는 `ignoreDifferences`로 예외 처리).
 2. **External Secrets Operator (ESO)** (`external-secrets` 네임스페이스 — [`eso/values.yaml`](eso/values.yaml))
    - Workload Identity(`iam.gke.io/gcp-service-account: vetcore-prod-eso@<GCP_PROJECT_ID>.iam.gserviceaccount.com`)로 GCP Secret Manager 시크릿을 동기화합니다.
 
@@ -19,5 +19,5 @@ GCP DR Standby 클러스터(`vetcore-gcp-prod-pri-app-gke`, `asia-northeast3-a`)
 ## 2. GKE에 설치하지 않는 항목 (AWS와 의도적 차이)
 
 - **LBC 미설치**: GCP 전역 외부 Application LB는 Terraform(`modules/gcp/traffic`)이 소유하며, GKE는 `vetcore-web` Service의 **독립형 NEG**만 생성합니다.
-- **Karpenter / KEDA 미설치**: GKE 내장 Cluster Autoscaler(`min=0`)를 사용하며, DR 전환 시 PR 머지로 고정 레플리카 기동 후 확장을 위임합니다.
+- **Karpenter / KEDA 미설치**: GKE 내장 Cluster Autoscaler(`min=0`)를 사용하며, DR 전환 시 `kubectl scale`로 파드 기동 후 노드 확장을 위임합니다.
 - **Prometheus / Grafana 미설치**: `e2-standard-2` 1대 경량화 및 SPOF 방지를 위해 GCP 관제는 **Managed Cloud Monitoring + Cloud Logging**을 단독 사용합니다.
