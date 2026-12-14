@@ -1,0 +1,377 @@
+# 예약 오픈 사전 확장 CronJob 3종
+# 1) vetcore-prewarm-sync : 매일 09:30 KST 1회 실행 → RDS treatment_schedules 에서 당일 오픈 시각 조회 후
+#                           vetcore-prewarm-up / down 스케줄(오픈 15분 전 ~ 45분 후)을 당일 시각으로 갱신·활성화
+#                           진행 중 윈도우(오픈 후 45분 이내)가 있으면 DOWN 은 유지하고, 없으면 suspend: true 로 비활성화
+# 2) vetcore-prewarm-up   : 기본 suspend: true (sync 가 당일 활성화) → WAS 8 / WEB 4 사전 확장
+# 3) vetcore-prewarm-down : 기본 suspend: true (sync 가 당일 활성화) → WAS 2 / WEB 2 원복
+# 선행 조건: Argo CD Application(vetcore-aws-prod)에 ScaledObject(/spec/minReplicaCount) 및
+#            vetcore-prewarm-up/down CronJob(/spec/schedule, /spec/suspend, /metadata/annotations/vetcore.io~1manual-hold) ignoreDifferences 반영 (`prewarm.sh setup`)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vetcore-prewarm-sync
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-prewarm
+    app.kubernetes.io/part-of: vetcore
+spec:
+  schedule: "30 9 * * *"
+  timeZone: "Asia/Seoul"
+  suspend: false
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 180
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vetcore-prewarm
+            app.kubernetes.io/part-of: vetcore
+        spec:
+          serviceAccountName: vetcore-prewarm
+          restartPolicy: OnFailure
+          nodeSelector:
+            node-role: system
+          tolerations:
+            - key: node-role
+              operator: Equal
+              value: system
+              effect: NoSchedule
+          volumes:
+            - name: shared
+              emptyDir: {}
+          initContainers:
+            # 수동 prewarm.sh up --hold 중이면 일일 sync 가 자동 up/down 의 suspend 를 풀지 않도록 먼저 확인
+            - name: check-manual-hold
+              image: curlimages/curl:8.11.1
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -eu
+                - -c
+                - |
+                  TOKEN="$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)"
+                  CA="/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+                  HOLD=0
+                  for cj in vetcore-prewarm-up vetcore-prewarm-down; do
+                    BODY="$(curl -fsS --cacert "${CA}" -H "Authorization: Bearer ${TOKEN}" \
+                      "https://kubernetes.default.svc/apis/batch/v1/namespaces/vetcore-prod/cronjobs/${cj}")"
+                    if printf '%s' "${BODY}" | tr -d ' \n\r\t' | grep -Fq '"vetcore.io/manual-hold":"true"'; then
+                      HOLD=1
+                    fi
+                  done
+                  printf '%s\n' "${HOLD}" > /shared/manual-hold
+                  echo "Manual hold check: ${HOLD}"
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+            - name: query-schedule
+              image: mysql:8.4
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: TZ
+                  value: "Asia/Seoul"
+              envFrom:
+                - secretRef:
+                    name: vetcore-db-app
+              command:
+                - /bin/sh
+                - -eu
+                - -c
+                - |
+                  u="${MYSQL_URL#jdbc:mysql://}"
+                  hp="${u%%/*}"
+                  DB_HOST="${hp%%:*}"
+                  DB_PORT="${hp#*:}"
+                  [ "${DB_PORT}" = "${hp}" ] && DB_PORT=3306
+                  rest="${u#*/}"
+                  DB_NAME="${rest%%\?*}"
+
+                  TODAY="$(date +%Y-%m-%d)"
+                  NOW_KST="$(date '+%Y-%m-%d %H:%M:%S')"
+                  MANUAL_HOLD="$(cat /shared/manual-hold)"
+
+                  # 1) 오늘 아직 시작되지 않은 가장 빠른 오픈 시각 조회 후 UP/DOWN 을 동일 오픈과 짝지어 계산
+                  NEXT_OPEN="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "
+                    SELECT DATE_FORMAT(booking_opens_at, '%Y-%m-%d %H:%i:%s')
+                    FROM treatment_schedules
+                    WHERE DATE(booking_opens_at) = '${TODAY}'
+                      AND booking_opens_at >= '${NOW_KST}'
+                    ORDER BY booking_opens_at ASC
+                    LIMIT 1;")"
+
+                  UP_CRON=""
+                  DOWN_CRON=""
+                  if [ -n "${NEXT_OPEN}" ]; then
+                    UP_CRON="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "
+                      SELECT CONCAT(
+                        MINUTE(GREATEST(DATE_SUB('${NEXT_OPEN}', INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
+                        HOUR(GREATEST(DATE_SUB('${NEXT_OPEN}', INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
+                        DAY(GREATEST(DATE_SUB('${NEXT_OPEN}', INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
+                        MONTH(GREATEST(DATE_SUB('${NEXT_OPEN}', INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE)))
+                      );")"
+                    DOWN_CRON="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "
+                      SELECT CONCAT(
+                        MINUTE(DATE_ADD('${NEXT_OPEN}', INTERVAL 45 MINUTE)), ' ',
+                        HOUR(DATE_ADD('${NEXT_OPEN}', INTERVAL 45 MINUTE)), ' ',
+                        DAY(DATE_ADD('${NEXT_OPEN}', INTERVAL 45 MINUTE)), ' ',
+                        MONTH(DATE_ADD('${NEXT_OPEN}', INTERVAL 45 MINUTE))
+                      );")"
+                  else
+                    # 2) 남은 오픈이 없을 때만 이미 시작된 오픈 중 +45분 미도달 윈도우의 DOWN 유지
+                    DOWN_CRON="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "
+                      SELECT CONCAT(
+                        MINUTE(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
+                        HOUR(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
+                        DAY(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
+                        MONTH(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE))
+                      ) FROM treatment_schedules
+                      WHERE DATE(booking_opens_at) = '${TODAY}'
+                        AND booking_opens_at < '${NOW_KST}'
+                        AND DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE) >= '${NOW_KST}'
+                      ORDER BY booking_opens_at DESC
+                      LIMIT 1;")"
+                  fi
+
+                  UP_SUSPEND=false
+                  DOWN_SUSPEND=false
+                  [ "${MANUAL_HOLD}" = "1" ] && { UP_SUSPEND=true; DOWN_SUSPEND=true; }
+
+                  if [ -z "${UP_CRON}" ]; then
+                    echo '{"spec":{"suspend":true}}' > /shared/patch-up.json
+                  else
+                    printf '{"spec":{"schedule":"%s *","suspend":%s}}\n' "${UP_CRON}" "${UP_SUSPEND}" > /shared/patch-up.json
+                  fi
+
+                  if [ -z "${DOWN_CRON}" ]; then
+                    echo '{"spec":{"suspend":true}}' > /shared/patch-down.json
+                  else
+                    printf '{"spec":{"schedule":"%s *","suspend":%s}}\n' "${DOWN_CRON}" "${DOWN_SUSPEND}" > /shared/patch-down.json
+                  fi
+                  echo "Synced prewarm (${TODAY}, manual-hold=${MANUAL_HOLD}): UP=${UP_CRON:-suspended}(suspend=${UP_SUSPEND}), DOWN=${DOWN_CRON:-suspended}(suspend=${DOWN_SUSPEND})"
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+              resources:
+                requests:
+                  cpu: "20m"
+                  memory: "64Mi"
+                limits:
+                  cpu: "200m"
+                  memory: "128Mi"
+            # 복원(DOWN)을 먼저 예약한 뒤에만 UP 을 활성화해 복원 없는 사전 확장 방지
+            - name: patch-down-cronjob
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - cronjob
+                - vetcore-prewarm-down
+                - --type
+                - merge
+                - --patch-file
+                - /shared/patch-down.json
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+          containers:
+            - name: patch-up-cronjob
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - cronjob
+                - vetcore-prewarm-up
+                - --type
+                - merge
+                - --patch-file
+                - /shared/patch-up.json
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vetcore-prewarm-up
+  namespace: vetcore-prod
+  annotations:
+    vetcore.io/manual-hold: "false"
+  labels:
+    app.kubernetes.io/name: vetcore-prewarm
+    app.kubernetes.io/part-of: vetcore
+spec:
+  schedule: "45 9 18 12 *"
+  timeZone: "Asia/Seoul"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 180
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vetcore-prewarm
+            app.kubernetes.io/part-of: vetcore
+        spec:
+          serviceAccountName: vetcore-prewarm
+          restartPolicy: OnFailure
+          nodeSelector:
+            node-role: system
+          tolerations:
+            - key: node-role
+              operator: Equal
+              value: system
+              effect: NoSchedule
+          initContainers:
+            - name: patch-was-scaler
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - scaledobject
+                - vetcore-was-scaler
+                - --type
+                - merge
+                - -p
+                - '{"spec":{"minReplicaCount":8}}'
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+          containers:
+            - name: patch-web-scaler
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - scaledobject
+                - vetcore-web-scaler
+                - --type
+                - merge
+                - -p
+                - '{"spec":{"minReplicaCount":4}}'
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vetcore-prewarm-down
+  namespace: vetcore-prod
+  annotations:
+    vetcore.io/manual-hold: "false"
+  labels:
+    app.kubernetes.io/name: vetcore-prewarm
+    app.kubernetes.io/part-of: vetcore
+spec:
+  schedule: "45 10 18 12 *"
+  timeZone: "Asia/Seoul"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 180
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vetcore-prewarm
+            app.kubernetes.io/part-of: vetcore
+        spec:
+          serviceAccountName: vetcore-prewarm
+          restartPolicy: OnFailure
+          nodeSelector:
+            node-role: system
+          tolerations:
+            - key: node-role
+              operator: Equal
+              value: system
+              effect: NoSchedule
+          initContainers:
+            - name: restore-was-scaler
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - scaledobject
+                - vetcore-was-scaler
+                - --type
+                - merge
+                - -p
+                - '{"spec":{"minReplicaCount":2}}'
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+          containers:
+            - name: restore-web-scaler
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - scaledobject
+                - vetcore-web-scaler
+                - --type
+                - merge
+                - -p
+                - '{"spec":{"minReplicaCount":2}}'
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"

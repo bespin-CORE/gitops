@@ -19,6 +19,8 @@ resources:
   - networkpolicy-was.yaml
   - serviceaccount-db-backup.yaml
   - cronjob-db-failback-restore.yaml
+  - rbac-prewarm.yaml
+  - cronjob-prewarm.yaml
 
 # WEB 프로브·CPU 튜닝 공통 component (k6 W1·W2, 12/07 확정). gcp-prod 와 같은 값 (R26)
 components:

@@ -1,0 +1,44 @@
+# 예약 오픈 사전 확장 CronJob용 최소 권한 RBAC (vetcore-prod 네임스페이스 한정)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vetcore-prewarm
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-prewarm
+    app.kubernetes.io/part-of: vetcore
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vetcore-prewarm
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-prewarm
+    app.kubernetes.io/part-of: vetcore
+rules:
+  - apiGroups: ["keda.sh"]
+    resources: ["scaledobjects"]
+    resourceNames: ["vetcore-was-scaler", "vetcore-web-scaler"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: ["vetcore-prewarm-up", "vetcore-prewarm-down"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vetcore-prewarm
+  namespace: vetcore-prod
+  labels:
+    app.kubernetes.io/name: vetcore-prewarm
+    app.kubernetes.io/part-of: vetcore
+subjects:
+  - kind: ServiceAccount
+    name: vetcore-prewarm
+    namespace: vetcore-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vetcore-prewarm

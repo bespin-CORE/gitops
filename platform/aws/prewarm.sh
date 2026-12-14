@@ -98,6 +98,44 @@ ignore_rule_present() {
     grep -q '/spec/minReplicaCount'
 }
 
+cron_ignore_rule_present() {
+  local name="$1"
+  kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o json 2>/dev/null |
+    jq -e --arg name "${name}" --arg ns "${NAMESPACE}" '
+      [.spec.ignoreDifferences[]? |
+        select(.group == "batch" and .kind == "CronJob" and .name == $name and .namespace == $ns and
+          ((.jsonPointers // []) | (
+            index("/spec/schedule") != null and
+            index("/spec/suspend") != null and
+            index("/metadata/annotations/vetcore.io~1manual-hold") != null
+          )))
+      ] | length > 0' >/dev/null 2>&1
+}
+
+upsert_cron_ignore_rule() {
+  local name="$1" new_list
+  new_list="$(kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o json |
+    jq -c --arg name "${name}" --arg ns "${NAMESPACE}" '
+      (.spec.ignoreDifferences // [])
+      | map(select((.kind == "CronJob" and .name == $name) | not))
+      + [{group: "batch", kind: "CronJob", name: $name, namespace: $ns, jsonPointers: ["/spec/schedule", "/spec/suspend", "/metadata/annotations/vetcore.io~1manual-hold"]}]
+    ')" || return 1
+  kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type merge \
+    -p "{\"spec\":{\"ignoreDifferences\":${new_list}}}" >/dev/null
+}
+
+add_ignore_rule() {
+  local rule="$1" has_list
+  has_list="$(kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o jsonpath='{.spec.ignoreDifferences}')"
+  if [ -z "${has_list}" ]; then
+    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
+      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences\",\"value\":[${rule}]}]" >/dev/null
+  else
+    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
+      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences/-\",\"value\":${rule}}]" >/dev/null
+  fi
+}
+
 check_not_paused() {
   local so paused frozen
   for so in "${WAS_SCALER}" "${WEB_SCALER}"; do
@@ -156,22 +194,25 @@ schedule_restore() {
 
 cmd_setup() {
   require_kubectl
+  command -v jq >/dev/null 2>&1 || die "jq 가 없습니다"
   if ignore_rule_present; then
     log "Argo CD ${ARGOCD_APP} 에 ScaledObject minReplicaCount 예외가 이미 있습니다"
-    return
-  fi
-  local has_list
-  has_list="$(kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o jsonpath='{.spec.ignoreDifferences}')"
-  local rule='{"group":"keda.sh","kind":"ScaledObject","jsonPointers":["/spec/minReplicaCount"]}'
-  if [ -z "${has_list}" ]; then
-    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
-      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences\",\"value\":[${rule}]}]" >/dev/null
   else
-    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
-      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences/-\",\"value\":${rule}}]" >/dev/null
+    add_ignore_rule '{"group":"keda.sh","kind":"ScaledObject","jsonPointers":["/spec/minReplicaCount"]}'
+    ignore_rule_present || die "ScaledObject 예외 반영 확인 실패"
+    log "Argo CD ${ARGOCD_APP} 에 ScaledObject /spec/minReplicaCount 예외를 반영했습니다"
   fi
-  ignore_rule_present || die "예외 반영 확인 실패"
-  log "Argo CD ${ARGOCD_APP} 에 ScaledObject /spec/minReplicaCount 예외를 반영했습니다"
+
+  local cname
+  for cname in vetcore-prewarm-up vetcore-prewarm-down; do
+    if cron_ignore_rule_present "${cname}"; then
+      log "Argo CD ${ARGOCD_APP} 에 CronJob ${cname} 예외가 이미 있습니다"
+    else
+      upsert_cron_ignore_rule "${cname}" || die "CronJob ${cname} 예외 반영 실패"
+      cron_ignore_rule_present "${cname}" || die "CronJob ${cname} 예외 반영 확인 실패"
+      log "Argo CD ${ARGOCD_APP} 에 CronJob ${cname} (/spec/schedule, /spec/suspend, manual-hold) 예외를 반영했습니다"
+    fi
+  done
 }
 
 cmd_up() {
@@ -193,6 +234,10 @@ cmd_up() {
 
   require_kubectl
   ignore_rule_present || die "Argo CD 예외가 없어 selfHeal이 값을 되돌립니다. 먼저 'prewarm.sh setup' 을 실행하세요"
+  if command -v jq >/dev/null 2>&1; then
+    (cron_ignore_rule_present vetcore-prewarm-up && cron_ignore_rule_present vetcore-prewarm-down) ||
+      die "Argo CD CronJob 예외(/spec/schedule, /spec/suspend, manual-hold)가 없습니다. 먼저 'prewarm.sh setup' 을 실행하세요"
+  fi
   check_not_paused
 
   local was_max web_max
@@ -207,14 +252,62 @@ cmd_up() {
   local prev_was prev_web
   prev_was="$(so_field "${WAS_SCALER}" '.spec.minReplicaCount')"
   prev_web="$(so_field "${WEB_SCALER}" '.spec.minReplicaCount')"
-  # 이전 예약(타이머)을 먼저 무효화: 새 값을 쓴 뒤 이전 타이머가 덮어쓰는 순서를 막음
+
+  # 대기 중인 자동 prewarm-up/down CronJob 조회 후 중지 및 수동 hold 소유권 표시
+  # 09:30 일일 sync 가 수동 hold(custom --was/--web, --hold)를 덮어쓰지 않도록 vetcore.io/manual-hold="true" 기록
+  # NotFound 외 조회 오류·패치 실패 시 즉시 중단, 롤백 시에는 기존 suspend·manual-hold 상태로 복구
+  local prev_up_suspend="" prev_up_hold="" prev_down_suspend="" prev_down_hold="" cj out rc cur cur_hold
+  restore_one_cron() {
+    local name="$1" susp="$2" hold="$3"
+    [ -n "${susp}" ] || return 0
+    kubectl -n "${NAMESPACE}" patch cronjob "${name}" --type merge \
+      -p "{\"metadata\":{\"annotations\":{\"vetcore.io/manual-hold\":\"${hold}\"}},\"spec\":{\"suspend\":${susp}}}" \
+      >/dev/null 2>&1 ||
+      echo "[WARN] ${name} 복구(suspend=${susp}, manual-hold=${hold}) 실패" >&2
+  }
+  restore_cron_state() {
+    restore_one_cron vetcore-prewarm-up "${prev_up_suspend}" "${prev_up_hold}"
+    restore_one_cron vetcore-prewarm-down "${prev_down_suspend}" "${prev_down_hold}"
+  }
+  for cj in vetcore-prewarm-up vetcore-prewarm-down; do
+    out="$(kubectl -n "${NAMESPACE}" get cronjob "${cj}" -o jsonpath='{.spec.suspend}{"\t"}{.metadata.annotations.vetcore\.io/manual-hold}' 2>&1)" && rc=0 || rc=$?
+    if [ "${rc}" -ne 0 ]; then
+      case "${out}" in
+        *NotFound*|*"not found"*) continue ;;
+        *) restore_cron_state; die "CronJob ${cj} 조회 실패: ${out}" ;;
+      esac
+    fi
+    IFS=$'\t' read -r cur cur_hold <<< "${out}"
+    cur="${cur:-false}"
+    cur_hold="${cur_hold:-false}"
+    if [ "${cur}" != "true" ] || [ "${cur_hold}" != "true" ]; then
+      if ! kubectl -n "${NAMESPACE}" patch cronjob "${cj}" --type merge \
+        -p '{"metadata":{"annotations":{"vetcore.io/manual-hold":"true"}},"spec":{"suspend":true}}' >/dev/null; then
+        restore_cron_state
+        die "자동 ${cj} 중지(suspend) 및 수동 hold 표시 실패 — 수동 확장을 중단합니다"
+      fi
+      log "자동 ${cj} 을 중지(suspend)하고 수동 hold 소유권을 표시했습니다"
+    fi
+    if [ "${cj}" = "vetcore-prewarm-up" ]; then
+      prev_up_suspend="${cur}"
+      prev_up_hold="${cur_hold}"
+    else
+      prev_down_suspend="${cur}"
+      prev_down_hold="${cur_hold}"
+    fi
+  done
+
+  # 이전 수동 예약(타이머) 무효화
   cancel_timer
 
   log "사전 확장 시작: WAS ${was}개, WEB ${web}개 (앱 노드 현재 $(app_nodes)대)"
   rollback() {
     set_min "${WAS_SCALER}" "${prev_was:-${WAS_BASE_MIN}}" || true
     set_min "${WEB_SCALER}" "${prev_web:-${WEB_BASE_MIN}}" || true
-    if [ "${prev_was:-0}" -gt "${WAS_BASE_MIN}" ] || [ "${prev_web:-0}" -gt "${WEB_BASE_MIN}" ]; then
+    restore_cron_state
+    if [ "${prev_down_suspend}" = "false" ]; then
+      log "이전 자동 vetcore-prewarm-down(suspend=false)을 복구했습니다"
+    elif [ "${prev_was:-0}" -gt "${WAS_BASE_MIN}" ] || [ "${prev_web:-0}" -gt "${WEB_BASE_MIN}" ]; then
       echo "[WARN] 이전 사전 확장 값(WAS ${prev_was}, WEB ${prev_web})으로 되돌렸지만 자동 복원 예약은 없습니다. 'prewarm.sh down' 을 실행하세요" >&2
     fi
     die "$1"
@@ -269,9 +362,21 @@ cmd_down() {
   else
     cancel_timer
   fi
-  local ok=1
+  local ok=1 cj out rc
   set_min "${WAS_SCALER}" "${WAS_BASE_MIN}" || { echo "[ERROR] ${WAS_SCALER} 복원 실패" >&2; ok=0; }
   set_min "${WEB_SCALER}" "${WEB_BASE_MIN}" || { echo "[ERROR] ${WEB_SCALER} 복원 실패" >&2; ok=0; }
+  if [ "${ok}" -eq 1 ]; then
+    for cj in vetcore-prewarm-up vetcore-prewarm-down; do
+      out="$(kubectl -n "${NAMESPACE}" patch cronjob "${cj}" --type merge \
+        -p '{"metadata":{"annotations":{"vetcore.io/manual-hold":"false"}}}' 2>&1)" && rc=0 || rc=$?
+      if [ "${rc}" -ne 0 ]; then
+        case "${out}" in
+          *NotFound*|*"not found"*) ;;
+          *) echo "[ERROR] ${cj} manual-hold 해제 실패: ${out}" >&2; ok=0 ;;
+        esac
+      fi
+    done
+  fi
   if [ "${ok}" -ne 1 ]; then
     # 실패 사실을 남겨 status 에 표시 (타이머 예약 기록은 지우지 않음)
     date '+%Y-%m-%d %H:%M:%S' > "${RESTORE_FAILED_FILE}"
@@ -298,7 +403,11 @@ cmd_status() {
   else
     echo "자동 복원 예정: 없음"
   fi
-  if ignore_rule_present; then echo "Argo CD 예외: 있음"; else echo "Argo CD 예외: 없음 (setup 필요)"; fi
+  if ignore_rule_present && { ! command -v jq >/dev/null 2>&1 || { cron_ignore_rule_present vetcore-prewarm-up && cron_ignore_rule_present vetcore-prewarm-down; }; }; then
+    echo "Argo CD 예외: 있음"
+  else
+    echo "Argo CD 예외: 없음 또는 보정 필요 (setup 필요)"
+  fi
 }
 
 case "${1:-help}" in
