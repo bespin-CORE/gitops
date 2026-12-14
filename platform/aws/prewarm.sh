@@ -100,9 +100,24 @@ ignore_rule_present() {
 
 cron_ignore_rule_present() {
   local name="$1"
-  kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" \
-    -o jsonpath="{range .spec.ignoreDifferences[?(@.kind==\"CronJob\")]}{.name}:{.jsonPointers}{\"\n\"}{end}" 2>/dev/null |
-    grep -q "^${name}:.*/spec/schedule"
+  kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o json 2>/dev/null |
+    jq -e --arg name "${name}" --arg ns "${NAMESPACE}" '
+      [.spec.ignoreDifferences[]? |
+        select(.group == "batch" and .kind == "CronJob" and .name == $name and .namespace == $ns and
+          ((.jsonPointers // []) | (index("/spec/schedule") != null and index("/spec/suspend") != null)))
+      ] | length > 0' >/dev/null 2>&1
+}
+
+upsert_cron_ignore_rule() {
+  local name="$1" new_list
+  new_list="$(kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o json |
+    jq -c --arg name "${name}" --arg ns "${NAMESPACE}" '
+      (.spec.ignoreDifferences // [])
+      | map(select((.kind == "CronJob" and .name == $name) | not))
+      + [{group: "batch", kind: "CronJob", name: $name, namespace: $ns, jsonPointers: ["/spec/schedule", "/spec/suspend"]}]
+    ')" || return 1
+  kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type merge \
+    -p "{\"spec\":{\"ignoreDifferences\":${new_list}}}" >/dev/null
 }
 
 add_ignore_rule() {
@@ -175,6 +190,7 @@ schedule_restore() {
 
 cmd_setup() {
   require_kubectl
+  command -v jq >/dev/null 2>&1 || die "jq 가 없습니다"
   if ignore_rule_present; then
     log "Argo CD ${ARGOCD_APP} 에 ScaledObject minReplicaCount 예외가 이미 있습니다"
   else
@@ -188,7 +204,7 @@ cmd_setup() {
     if cron_ignore_rule_present "${cname}"; then
       log "Argo CD ${ARGOCD_APP} 에 CronJob ${cname} 예외가 이미 있습니다"
     else
-      add_ignore_rule "{\"group\":\"batch\",\"kind\":\"CronJob\",\"name\":\"${cname}\",\"namespace\":\"${NAMESPACE}\",\"jsonPointers\":[\"/spec/schedule\",\"/spec/suspend\"]}"
+      upsert_cron_ignore_rule "${cname}" || die "CronJob ${cname} 예외 반영 실패"
       cron_ignore_rule_present "${cname}" || die "CronJob ${cname} 예외 반영 확인 실패"
       log "Argo CD ${ARGOCD_APP} 에 CronJob ${cname} (/spec/schedule, /spec/suspend) 예외를 반영했습니다"
     fi
@@ -228,19 +244,56 @@ cmd_up() {
   local prev_was prev_web
   prev_was="$(so_field "${WAS_SCALER}" '.spec.minReplicaCount')"
   prev_web="$(so_field "${WEB_SCALER}" '.spec.minReplicaCount')"
-  # 이전 예약(타이머)과 대기 중인 자동 prewarm-down CronJob 을 함께 무효화 (수동 hold 보호)
+
+  # 대기 중인 자동 prewarm-up/down CronJob 조회 후 중지 (수동 hold 및 --was/--web 보호)
+  # NotFound 외 조회 오류·패치 실패 시 즉시 중단, 롤백 시에는 기존 suspend 상태로 복구
+  local prev_up_suspend="" prev_down_suspend="" cj out rc cur
+  restore_cron_suspends() {
+    if [ "${prev_up_suspend}" = "false" ]; then
+      kubectl -n "${NAMESPACE}" patch cronjob vetcore-prewarm-up --type merge \
+        -p '{"spec":{"suspend":false}}' >/dev/null 2>&1 ||
+        echo "[WARN] vetcore-prewarm-up suspend=false 복구 실패" >&2
+    fi
+    if [ "${prev_down_suspend}" = "false" ]; then
+      kubectl -n "${NAMESPACE}" patch cronjob vetcore-prewarm-down --type merge \
+        -p '{"spec":{"suspend":false}}' >/dev/null 2>&1 ||
+        echo "[WARN] vetcore-prewarm-down suspend=false 복구 실패" >&2
+    fi
+  }
+  for cj in vetcore-prewarm-up vetcore-prewarm-down; do
+    out="$(kubectl -n "${NAMESPACE}" get cronjob "${cj}" -o jsonpath='{.spec.suspend}' 2>&1)" && rc=0 || rc=$?
+    if [ "${rc}" -ne 0 ]; then
+      case "${out}" in
+        *NotFound*|*"not found"*) continue ;;
+        *) restore_cron_suspends; die "CronJob ${cj} 조회 실패: ${out}" ;;
+      esac
+    fi
+    cur="${out:-false}"
+    if [ "${cj}" = "vetcore-prewarm-up" ]; then
+      prev_up_suspend="${cur}"
+    else
+      prev_down_suspend="${cur}"
+    fi
+    if [ "${cur}" != "true" ]; then
+      if ! kubectl -n "${NAMESPACE}" patch cronjob "${cj}" --type merge -p '{"spec":{"suspend":true}}' >/dev/null; then
+        restore_cron_suspends
+        die "자동 ${cj} 중지(suspend) 실패 — 수동 확장을 중단합니다"
+      fi
+      log "대기 중인 자동 ${cj} 을 중지(suspend)했습니다"
+    fi
+  done
+
+  # 이전 수동 예약(타이머) 무효화
   cancel_timer
-  if kubectl -n "${NAMESPACE}" get cronjob vetcore-prewarm-down >/dev/null 2>&1; then
-    kubectl -n "${NAMESPACE}" patch cronjob vetcore-prewarm-down --type merge \
-      -p '{"spec":{"suspend":true}}' >/dev/null &&
-      log "대기 중인 자동 vetcore-prewarm-down 을 중지(suspend)했습니다"
-  fi
 
   log "사전 확장 시작: WAS ${was}개, WEB ${web}개 (앱 노드 현재 $(app_nodes)대)"
   rollback() {
     set_min "${WAS_SCALER}" "${prev_was:-${WAS_BASE_MIN}}" || true
     set_min "${WEB_SCALER}" "${prev_web:-${WEB_BASE_MIN}}" || true
-    if [ "${prev_was:-0}" -gt "${WAS_BASE_MIN}" ] || [ "${prev_web:-0}" -gt "${WEB_BASE_MIN}" ]; then
+    restore_cron_suspends
+    if [ "${prev_down_suspend}" = "false" ]; then
+      log "이전 자동 vetcore-prewarm-down(suspend=false)을 복구했습니다"
+    elif [ "${prev_was:-0}" -gt "${WAS_BASE_MIN}" ] || [ "${prev_web:-0}" -gt "${WEB_BASE_MIN}" ]; then
       echo "[WARN] 이전 사전 확장 값(WAS ${prev_was}, WEB ${prev_web})으로 되돌렸지만 자동 복원 예약은 없습니다. 'prewarm.sh down' 을 실행하세요" >&2
     fi
     die "$1"
