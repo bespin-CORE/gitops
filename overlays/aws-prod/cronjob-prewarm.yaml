@@ -1,11 +1,11 @@
 # 예약 오픈 사전 확장 CronJob 3종
 # 1) vetcore-prewarm-sync : 매일 09:30 KST 1회 실행 → RDS treatment_schedules 에서 당일 오픈 시각 조회 후
 #                           vetcore-prewarm-up / down 스케줄(오픈 15분 전 ~ 45분 후)을 당일 시각으로 갱신·활성화
-#                           당일 오픈이 없으면 suspend: true 로 비활성화
+#                           진행 중 윈도우(오픈 후 45분 이내)가 있으면 DOWN 은 유지하고, 없으면 suspend: true 로 비활성화
 # 2) vetcore-prewarm-up   : 기본 suspend: true (sync 가 당일 활성화) → WAS 8 / WEB 4 사전 확장
 # 3) vetcore-prewarm-down : 기본 suspend: true (sync 가 당일 활성화) → WAS 2 / WEB 2 원복
 # 선행 조건: Argo CD Application(vetcore-aws-prod)에 ScaledObject(/spec/minReplicaCount) 및
-#            CronJob(/spec/schedule, /spec/suspend) ignoreDifferences 반영
+#            vetcore-prewarm-up/down CronJob(/spec/schedule, /spec/suspend) ignoreDifferences 반영 (`prewarm.sh setup`)
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -68,34 +68,46 @@ spec:
 
                   TODAY="$(date +%Y-%m-%d)"
                   NOW_KST="$(date '+%Y-%m-%d %H:%M:%S')"
-                  SQL="SELECT CONCAT(
-                    'UP=', MINUTE(GREATEST(DATE_SUB(booking_opens_at, INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
+
+                  # UP: 오늘 남은 오픈 중 가장 빠른 시각 기준 (15분 전이 이미 지났으면 현재+2분으로 보정)
+                  SQL_UP="SELECT CONCAT(
+                    MINUTE(GREATEST(DATE_SUB(booking_opens_at, INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
                     HOUR(GREATEST(DATE_SUB(booking_opens_at, INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
                     DAY(GREATEST(DATE_SUB(booking_opens_at, INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))), ' ',
-                    MONTH(GREATEST(DATE_SUB(booking_opens_at, INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE))),
-                    '|DOWN=', MINUTE(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
-                    HOUR(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
-                    DAY(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
-                    MONTH(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE))
+                    MONTH(GREATEST(DATE_SUB(booking_opens_at, INTERVAL 15 MINUTE), DATE_ADD('${NOW_KST}', INTERVAL 2 MINUTE)))
                   ) FROM treatment_schedules
                   WHERE DATE(booking_opens_at) = '${TODAY}'
                     AND booking_opens_at >= '${NOW_KST}'
                   ORDER BY booking_opens_at ASC
                   LIMIT 1;"
 
-                  ROW="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "${SQL}")"
-                  if [ -z "${ROW}" ]; then
+                  # DOWN: 오늘 오픈 중 아직 복원 시각(+45분)이 지나지 않은 일정(이미 시작된 오픈 윈도우 포함) 유지
+                  SQL_DOWN="SELECT CONCAT(
+                    MINUTE(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
+                    HOUR(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
+                    DAY(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE)), ' ',
+                    MONTH(DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE))
+                  ) FROM treatment_schedules
+                  WHERE DATE(booking_opens_at) = '${TODAY}'
+                    AND DATE_ADD(booking_opens_at, INTERVAL 45 MINUTE) >= '${NOW_KST}'
+                  ORDER BY booking_opens_at ASC
+                  LIMIT 1;"
+
+                  UP_CRON="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "${SQL_UP}")"
+                  DOWN_CRON="$(MYSQL_PWD="${MYSQL_PASS}" mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${MYSQL_USER}" -N -B "${DB_NAME}" -e "${SQL_DOWN}")"
+
+                  if [ -z "${UP_CRON}" ]; then
                     echo '{"spec":{"suspend":true}}' > /shared/patch-up.json
-                    echo '{"spec":{"suspend":true}}' > /shared/patch-down.json
-                    echo "No upcoming booking_opens_at today (${TODAY}); prewarm suspended."
                   else
-                    UP_CRON="${ROW#UP=}"
-                    UP_CRON="${UP_CRON%%|DOWN=*}"
-                    DOWN_CRON="${ROW#*|DOWN=}"
                     printf '{"spec":{"schedule":"%s *","suspend":false}}\n' "${UP_CRON}" > /shared/patch-up.json
-                    printf '{"spec":{"schedule":"%s *","suspend":false}}\n' "${DOWN_CRON}" > /shared/patch-down.json
-                    echo "Scheduled prewarm for ${TODAY}: UP='${UP_CRON} *', DOWN='${DOWN_CRON} *'"
                   fi
+
+                  if [ -z "${DOWN_CRON}" ]; then
+                    echo '{"spec":{"suspend":true}}' > /shared/patch-down.json
+                  else
+                    printf '{"spec":{"schedule":"%s *","suspend":false}}\n' "${DOWN_CRON}" > /shared/patch-down.json
+                  fi
+                  echo "Synced prewarm (${TODAY}): UP=${UP_CRON:-suspended}, DOWN=${DOWN_CRON:-suspended}"
               volumeMounts:
                 - name: shared
                   mountPath: /shared
@@ -106,30 +118,7 @@ spec:
                 limits:
                   cpu: "200m"
                   memory: "128Mi"
-            - name: patch-up-cronjob
-              image: registry.k8s.io/kubectl:v1.35.9
-              imagePullPolicy: IfNotPresent
-              args:
-                - -n
-                - vetcore-prod
-                - patch
-                - cronjob
-                - vetcore-prewarm-up
-                - --type
-                - merge
-                - --patch-file
-                - /shared/patch-up.json
-              volumeMounts:
-                - name: shared
-                  mountPath: /shared
-              resources:
-                requests:
-                  cpu: "10m"
-                  memory: "32Mi"
-                limits:
-                  cpu: "100m"
-                  memory: "64Mi"
-          containers:
+            # 복원(DOWN)을 먼저 예약한 뒤에만 UP 을 활성화해 복원 없는 사전 확장 방지
             - name: patch-down-cronjob
               image: registry.k8s.io/kubectl:v1.35.9
               imagePullPolicy: IfNotPresent
@@ -143,6 +132,30 @@ spec:
                 - merge
                 - --patch-file
                 - /shared/patch-down.json
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "64Mi"
+          containers:
+            - name: patch-up-cronjob
+              image: registry.k8s.io/kubectl:v1.35.9
+              imagePullPolicy: IfNotPresent
+              args:
+                - -n
+                - vetcore-prod
+                - patch
+                - cronjob
+                - vetcore-prewarm-up
+                - --type
+                - merge
+                - --patch-file
+                - /shared/patch-up.json
               volumeMounts:
                 - name: shared
                   mountPath: /shared

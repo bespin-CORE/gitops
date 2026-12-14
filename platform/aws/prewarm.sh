@@ -98,6 +98,25 @@ ignore_rule_present() {
     grep -q '/spec/minReplicaCount'
 }
 
+cron_ignore_rule_present() {
+  local name="$1"
+  kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" \
+    -o jsonpath="{range .spec.ignoreDifferences[?(@.kind==\"CronJob\")]}{.name}:{.jsonPointers}{\"\n\"}{end}" 2>/dev/null |
+    grep -q "^${name}:.*/spec/schedule"
+}
+
+add_ignore_rule() {
+  local rule="$1" has_list
+  has_list="$(kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o jsonpath='{.spec.ignoreDifferences}')"
+  if [ -z "${has_list}" ]; then
+    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
+      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences\",\"value\":[${rule}]}]" >/dev/null
+  else
+    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
+      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences/-\",\"value\":${rule}}]" >/dev/null
+  fi
+}
+
 check_not_paused() {
   local so paused frozen
   for so in "${WAS_SCALER}" "${WEB_SCALER}"; do
@@ -158,20 +177,22 @@ cmd_setup() {
   require_kubectl
   if ignore_rule_present; then
     log "Argo CD ${ARGOCD_APP} 에 ScaledObject minReplicaCount 예외가 이미 있습니다"
-    return
-  fi
-  local has_list
-  has_list="$(kubectl -n "${ARGOCD_NAMESPACE}" get application "${ARGOCD_APP}" -o jsonpath='{.spec.ignoreDifferences}')"
-  local rule='{"group":"keda.sh","kind":"ScaledObject","jsonPointers":["/spec/minReplicaCount"]}'
-  if [ -z "${has_list}" ]; then
-    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
-      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences\",\"value\":[${rule}]}]" >/dev/null
   else
-    kubectl -n "${ARGOCD_NAMESPACE}" patch application "${ARGOCD_APP}" --type json \
-      -p "[{\"op\":\"add\",\"path\":\"/spec/ignoreDifferences/-\",\"value\":${rule}}]" >/dev/null
+    add_ignore_rule '{"group":"keda.sh","kind":"ScaledObject","jsonPointers":["/spec/minReplicaCount"]}'
+    ignore_rule_present || die "ScaledObject 예외 반영 확인 실패"
+    log "Argo CD ${ARGOCD_APP} 에 ScaledObject /spec/minReplicaCount 예외를 반영했습니다"
   fi
-  ignore_rule_present || die "예외 반영 확인 실패"
-  log "Argo CD ${ARGOCD_APP} 에 ScaledObject /spec/minReplicaCount 예외를 반영했습니다"
+
+  local cname
+  for cname in vetcore-prewarm-up vetcore-prewarm-down; do
+    if cron_ignore_rule_present "${cname}"; then
+      log "Argo CD ${ARGOCD_APP} 에 CronJob ${cname} 예외가 이미 있습니다"
+    else
+      add_ignore_rule "{\"group\":\"batch\",\"kind\":\"CronJob\",\"name\":\"${cname}\",\"namespace\":\"${NAMESPACE}\",\"jsonPointers\":[\"/spec/schedule\",\"/spec/suspend\"]}"
+      cron_ignore_rule_present "${cname}" || die "CronJob ${cname} 예외 반영 확인 실패"
+      log "Argo CD ${ARGOCD_APP} 에 CronJob ${cname} (/spec/schedule, /spec/suspend) 예외를 반영했습니다"
+    fi
+  done
 }
 
 cmd_up() {
@@ -207,8 +228,13 @@ cmd_up() {
   local prev_was prev_web
   prev_was="$(so_field "${WAS_SCALER}" '.spec.minReplicaCount')"
   prev_web="$(so_field "${WEB_SCALER}" '.spec.minReplicaCount')"
-  # 이전 예약(타이머)을 먼저 무효화: 새 값을 쓴 뒤 이전 타이머가 덮어쓰는 순서를 막음
+  # 이전 예약(타이머)과 대기 중인 자동 prewarm-down CronJob 을 함께 무효화 (수동 hold 보호)
   cancel_timer
+  if kubectl -n "${NAMESPACE}" get cronjob vetcore-prewarm-down >/dev/null 2>&1; then
+    kubectl -n "${NAMESPACE}" patch cronjob vetcore-prewarm-down --type merge \
+      -p '{"spec":{"suspend":true}}' >/dev/null &&
+      log "대기 중인 자동 vetcore-prewarm-down 을 중지(suspend)했습니다"
+  fi
 
   log "사전 확장 시작: WAS ${was}개, WEB ${web}개 (앱 노드 현재 $(app_nodes)대)"
   rollback() {

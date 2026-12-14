@@ -41,8 +41,18 @@ spec:
       jsonPointers:
         - /spec/minReplicaCount
     # 매일 09:30 prewarm-sync CronJob 이 당일 오픈 일정에 맞춰 up/down CronJob 의 schedule·suspend 를 갱신함
+    # vetcore-prewarm-sync 자체는 예외에서 제외해 Git 의 sync suspend 변경이 정상 반영되게 유지
     - group: batch
       kind: CronJob
+      name: vetcore-prewarm-up
+      namespace: vetcore-prod
+      jsonPointers:
+        - /spec/schedule
+        - /spec/suspend
+    - group: batch
+      kind: CronJob
+      name: vetcore-prewarm-down
+      namespace: vetcore-prod
       jsonPointers:
         - /spec/schedule
         - /spec/suspend
