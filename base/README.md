@@ -23,7 +23,7 @@ AWS 와 GCP 가 **똑같이 쓰는 앱 최소 구성**만 둡니다. 클라우�
 | `SPRING_PROFILES_ACTIVE` | `mysql` | AWS 기본. GCP 는 오버레이에서 `gcp-prod` 로 덮어씀 |
 | `SPRING_SQL_INIT_MODE` | `never` | 스키마 초기화 안 함 (최초 1회만 `always` 로 패치) |
 | `MANAGEMENT_SERVER_PORT` | `8081` | Actuator 를 업무 포트와 분리 |
-| `VETCORE_SESSION_MODE` | `valkey` | 세션을 ElastiCache(Valkey)에 저장. GCP 는 `memory` |
+| `VETCORE_SESSION_MODE` | `valkey` | 세션을 ElastiCache(Valkey)에 저장. GCP 는 `jdbc`(Cloud SQL) |
 | `VETCORE_MAIL_ENABLED` / `VETCORE_MAIL_BASE_URL` | `true` / `https://bespin-core.cloud` | 메일 발송과 메일 속 링크 주소 |
 | `TZ`, `JAVA_TOOL_OPTIONS` | `Asia/Seoul` | 시간대 |
 

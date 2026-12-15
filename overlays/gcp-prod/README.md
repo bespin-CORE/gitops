@@ -12,8 +12,7 @@ GCP DR(Pilot Light)용입니다. 평소에는 **앱 파드 0개로 형상만 맞
 | --- | --- | --- |
 | `secretstore.yaml` | SecretStore `gcp-secretmanager` | GCP Secret Manager 연결 (ESO Workload Identity) |
 | `externalsecret.yaml` | ExternalSecret ×2 | `vetcore-prod-db-app`, `vetcore-prod-mail` → `vetcore-db-app`, `vetcore-mail` (AWS 와 Secret 이름 같게) |
-| `configmap-patch.yaml` | ConfigMap 패치 | 프로필 `gcp-prod`, 세션 `memory`, 스케줄러·메일 켬 |
-| `patch-disable-redis.yaml` | Service 패치 | Valkey 가 없어서 WAS Service 에 `ClientIP` 세션 고정(30분) |
+| `configmap-patch.yaml` | ConfigMap 패치 | 프로필 `gcp-prod`, 세션 `jdbc`(Cloud SQL), 만료 세션 정리 10분 간격, Hikari 20 / 벌크헤드 12, 스케줄러·메일 켬 |
 | `service-neg-patch.yaml` | Service 패치 | web 에 독립형 NEG `vetcore-gcp-prod-pri-app-neg-web` (GCP LB 백엔드) |
 | `serviceaccount-db-backup.yaml` | ServiceAccount | Workload Identity → `vetcore-prod-dr-dbbackup` GSA |
 | `cronjob-pilotlight-check.yaml` | CronJob (주 1회) | 월요일 13:00 KST. 이미지 풀·시크릿 주입 확인 |
@@ -32,9 +31,16 @@ GCP DR(Pilot Light)용입니다. 평소에는 **앱 파드 0개로 형상만 맞
 | 진입 | Ingress → 내부 ALB | 독립형 NEG (LB 는 Terraform 이 소유) |
 | WAS 배포 | Rollout canary | Deployment (base 그대로) |
 | 확장 | KEDA + Karpenter | GKE Cluster Autoscaler |
-| 세션 | Valkey | 메모리 + ClientIP 고정 |
+| 세션 | Valkey | Cloud SQL `SPRING_SESSION` 테이블 (`jdbc`). WAS 고정 없음 |
 | 시크릿 키 | `vetcore/prod/...` | `vetcore-prod-...` (GCP 는 `/` 불가) |
 | 이미지 태그 | CI 가 커밋 | 승격 때 **AWS 와 같은 SHA** 로 맞춤 |
+
+## 세션 (`jdbc`)
+
+- 세션을 Cloud SQL 에 두므로 어느 WAS 로 가도 로그인이 유지됩니다. 그래서 WAS Service 에 `ClientIP` 고정을 두지 않고, WAS 를 늘린 만큼 처리량이 늘어납니다. 메모리 세션 + `ClientIP` 고정 때는 WAS 가 보는 IP 가 WEB 파드 IP 라 WEB 하나가 WAS 하나에 30분 묶여, WAS 를 늘려도 처음 2개만 일했습니다(12/11 GCP 시험).
+- **전제:** `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES` 테이블이 RDS 에 있어야 DMS 가 Cloud SQL 로 복제합니다. 앱은 테이블을 만들지 않습니다(`spring.session.jdbc.initialize-schema=never`). 없으면 GCP 로그인 때 오류가 납니다. 정의는 app `src/main/resources/db/mysql/schema.sql`.
+- 승격 전(복제본, 읽기 전용) WAS 가 먼저 뜨면 만료 세션 정리 DELETE 가 실패해 오류 로그가 남습니다. 사용자 트래픽 전이라 서비스 영향은 없습니다.
+- AWS 는 Valkey 세션이라 AWS -> GCP, GCP -> AWS 전환 때 재로그인 1회는 그대로입니다. 페일백 덤프에서는 두 세션 테이블의 데이터를 빼고 구조만 넘깁니다(`--ignore-table` + `--no-data`).
 
 ## DR 전환 때 (요약)
 

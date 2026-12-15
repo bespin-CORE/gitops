@@ -77,7 +77,7 @@ patches:
       #   - 1Gi 대신 1280Mi: 최대 working set 대비 여유 약 35%(1Gi는 약 18%). 장시간(60분 이상) 추세는 미측정
       #   - 힙 상한은 Dockerfile MaxRAMPercentage 60 기준 약 920Mi → 약 768Mi로 줄어듦(실측 힙 최대 395MiB)
       #   - CPU는 그대로(750m/1500m): large 노드 할당 가능 CPU 1930m에 WAS 2개(1500m) + DaemonSet(280m)
-      #   - gcp-prod는 세션을 JVM 메모리에 저장(VETCORE_SESSION_MODE=memory)하고 e2-standard-4(16GiB)라 1536Mi 유지
+      #   - gcp-prod는 e2-standard-4(16GiB)라 노드 여유가 있어 1536Mi 유지 (세션은 Cloud SQL jdbc)
       - op: replace
         path: /spec/template/spec/containers/0/resources/requests/memory
         value: 1280Mi
