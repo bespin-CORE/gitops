@@ -15,7 +15,8 @@
 | `SPRING_PROFILES_ACTIVE` | `"mysql"` | `"gcp-prod"` | Spring Boot 활성 프로필 (`application-mysql.properties` vs `application-gcp-prod.properties`) |
 | `SPRING_SQL_INIT_MODE` | `"never"` | `"never"` | 앱 기동 시 `schema.sql`/`data.sql` 자동 실행 차단 (데이터 파트 수동/관리 스키마 전용) |
 | `MANAGEMENT_SERVER_PORT` | `"8081"` | *(기본 8081)* | Actuator 관리 포트 분리 (`/actuator/health/*`, `/actuator/prometheus`) |
-| `VETCORE_SESSION_MODE` | `"valkey"` | *(프로필 고정 `memory`)* | 세션 저장소 모드 (`valkey` 운영 / `jdbc` 과도기 / DR `memory`) |
+| `VETCORE_SESSION_MODE` | `"valkey"` | `"jdbc"` | 세션 저장소 모드 (`valkey` AWS 운영 / `jdbc` GCP DR / `memory` 로컬) |
+| `SPRING_SESSION_JDBC_CLEANUP_CRON` | *(미사용)* | `"0 */10 * * * *"` | `jdbc` 세션 만료 정리 주기 (기본 1분 → 10분) |
 | `VETCORE_MAIL_ENABLED` | `"true"` | `"true"` | 예약·취소·인증 Gmail SMTP 발송 활성 여부 (평시·DR `true`, 부하 테스트 시에만 `false`) |
 | `VETCORE_MAIL_BASE_URL` | `"https://bespin-core.cloud"` | *(상속)* | 메일 본문 내 서비스 링크 기본 URL |
 | `VETCORE_MAIL_DOMAIN` | `""` | *(상속)* | 선택적 메일 도메인 제한 |
@@ -29,7 +30,7 @@
 
 | 환경변수 키 | 앱 내 기본값 | 용도 및 조정 시점 |
 | :--- | :--- | :--- |
-| `HIKARI_MAX_POOL_SIZE` | `10` (aws-prod `20`) | 파드당 HikariCP 최대 커넥션 수. aws-prod는 k6 2차 실측으로 `20`(`overlays/aws-prod/kustomization.yaml` 패치, 평시 최대 10 x 20 = 200, 카나리 25% 서지 최대 13 x 20 = 260 <= RDS `max_connections` 633). gcp-prod는 Cloud SQL 용량 확인 전까지 앱 기본 `10` |
+| `HIKARI_MAX_POOL_SIZE` | `10` (aws-prod `20`) | 파드당 HikariCP 최대 커넥션 수. aws-prod는 k6 2차 실측으로 `20`(`overlays/aws-prod/kustomization.yaml` 패치, 평시 최대 10 x 20 = 200, 카나리 25% 서지 최대 13 x 20 = 260 <= RDS `max_connections` 633). gcp-prod도 `20`(`overlays/gcp-prod/configmap-patch.yaml`, 벌크헤드 `12`). Cloud SQL `max_connections` 4030(12/15 Cloud Monitoring), WAS 약 5 x 20 = 100 |
 | `VETCORE_RESERVATION_MAX_CONCURRENT` | `12` | 파드당 예약·취소·변경 동시 실행 벌크헤드 상한. **`ReservationBulkhead`가 포함된 `app` 릴리스 배포 후부터** aws-prod 풀 `20` 중 조회용 커넥션 8개 보호 및 초과 시 `HTTP 429`가 동작함 (`0`이면 비활성화, 해당 `app` 릴리스 배포 전까지는 미적용) |
 | `HIKARI_MIN_IDLE` | `10` | 파드당 최소 유휴 커넥션 수 (고정 풀 유지) |
 | `HIKARI_CONNECTION_TIMEOUT` | `3000` | 커넥션 획득 대기 상한(ms). 3초 빠른 실패로 Tomcat 스레드 고갈 방지 |
@@ -49,7 +50,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **앱 DB 접속** | `vetcore/prod/db/app` | `vetcore-prod-db-app` | `vetcore-db-app` | `MYSQL_URL`, `MYSQL_USER`, `MYSQL_PASS` |
 | **Gmail SMTP 메일** | `vetcore/prod/mail` | `vetcore-prod-mail` | `vetcore-mail` *(현재 `optional: true`)* | `MAIL_USERNAME`, `MAIL_PASSWORD` |
-| **ElastiCache Valkey** | `vetcore/prod/redis` | *(미사용 — `memory` 모드)* | `vetcore-redis` | `VALKEY_HOST`, `VALKEY_PORT`, `VALKEY_PASSWORD`, `VALKEY_SSL_ENABLED` *(AWS `mysql` 프로필 기본 `true`)*, `VALKEY_TIMEOUT` *(선택, 기본 `2s`)* |
+| **ElastiCache Valkey** | `vetcore/prod/redis` | *(미사용 — `jdbc` 모드)* | `vetcore-redis` | `VALKEY_HOST`, `VALKEY_PORT`, `VALKEY_PASSWORD`, `VALKEY_SSL_ENABLED` *(AWS `mysql` 프로필 기본 `true`)*, `VALKEY_TIMEOUT` *(선택, 기본 `2s`)* |
 | **DB Exporter 읽기** | `vetcore/prod/db/exporter` | *(미사용)* | `vetcore-db-exporter` | `host`, `port`, `username`, `password` (ESO 템플릿으로 `.my.cnf` 생성·마운트, `v0.15+` 대응) |
 | **Grafana 관리자** | `vetcore/prod/grafana` | *(미사용)* | `vetcore-grafana-admin` | `admin-user`, `admin-password` (`GF_USERS_ALLOW_SIGN_UP=false`, 개인 `Viewer` 계정 분리) |
 | **Grafana 알림 Slack 웹훅** | `vetcore/prod/grafana` *(관리자 계정과 같은 시크릿)* | *(미사용)* | `vetcore-grafana-cloudfront-slack` | `slack-critical-webhook-url`, `slack-warning-webhook-url` (하나라도 없으면 `bootstrap-monitoring.sh`가 Grafana 설치 전에 중단) |
