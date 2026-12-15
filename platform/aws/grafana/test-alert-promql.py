@@ -69,17 +69,38 @@ fixture("node-not-ready", [
     series("kube_node_status_condition", {**ksm, "node": "n", "condition": "Ready", "status": "unknown"}, "1+0x5"),
 ], [one_sample('{node="n"}', 1)])
 
-for resource, unit, allocated, requested in [("cpu", "core", 10, 9), ("memory", "byte", 1000, 900)]:
-    node_resource = {**ksm, "resource": resource, "unit": unit, "node": "n"}
-    fixture(f"node-requests-{resource}", [
-        series("kube_node_status_allocatable", node_resource, f"{allocated}+0x5"),
-        series("kube_pod_container_resource_requests",
-               {**node_resource, **pod, "container": "c"}, f"{requested}+0x5"),
-        series(pending, {**ksm, **pod, "phase": "Running"}, "1+0x5"),
-        series("kube_pod_container_resource_requests",
-               {**node_resource, **pod, "uid": "old", "container": "c"}, f"{requested}+0x5"),
-        series(pending, {**ksm, **pod, "uid": "old", "phase": "Succeeded"}, "1+0x5"),
-    ], [one_sample('{node="n"}', 90)])
+# 노드 실제 사용률: 규칙 UID는 이전 이름(node-requests-*)을 유지하지만 node-exporter 지표로 계산합니다.
+# instance(IP:포트)가 아니라 nodename이 node 라벨로 나와야 Slack의 "대상"에 노드 이름이 표시됩니다.
+node_exporter = {"job": "node-exporter", "instance": "10.0.0.1:9100"}
+other_node = {**node_exporter, "instance": "10.0.0.2:9100"}
+other_job = {**node_exporter, "job": "other"}
+uname = [
+    series("node_uname_info", {**node_exporter, "nodename": "node-a"}, "1+0x10"),
+    series("node_uname_info", {**other_node, "nodename": "node-b"}, "1+0x10"),
+]
+cpu_seconds = "node_cpu_seconds_total"
+# idle이 1분에 60초 늘면 사용률 0%입니다. node-a는 두 코어가 각각 90%·80%로 평균 85%(임계값 초과),
+# node-b는 두 코어 모두 25%로 정상입니다. 코어별 값을 합산하거나 노드끼리 섞으면 실패합니다.
+# user 모드와 다른 job의 시계열은 계산에서 빠져야 합니다.
+fixture("node-requests-cpu", uname + [
+    series(cpu_seconds, {**node_exporter, "cpu": "0", "mode": "idle"}, "0+6x10"),
+    series(cpu_seconds, {**node_exporter, "cpu": "1", "mode": "idle"}, "0+12x10"),
+    series(cpu_seconds, {**node_exporter, "cpu": "0", "mode": "user"}, "0+54x10"),
+    series(cpu_seconds, {**other_node, "cpu": "0", "mode": "idle"}, "0+45x10"),
+    series(cpu_seconds, {**other_node, "cpu": "1", "mode": "idle"}, "0+45x10"),
+    series(cpu_seconds, {**other_job, "cpu": "2", "mode": "idle"}, "0+60x10"),
+], [one_sample('{node="node-a"}', 85), one_sample('{node="node-b"}', 25)], at="10m")
+# node-a는 4000 중 500만 남아 87.5%(임계값 초과), node-b는 절반이 남아 50%로 정상입니다.
+fixture("node-requests-memory", uname + [
+    series("node_memory_MemTotal_bytes", node_exporter, "4000+0x10"),
+    series("node_memory_MemAvailable_bytes", node_exporter, "500+0x10"),
+    series("node_memory_MemTotal_bytes", other_node, "4000+0x10"),
+    series("node_memory_MemAvailable_bytes", other_node, "2000+0x10"),
+    series("node_memory_MemAvailable_bytes", other_job, "4000+0x10"),
+], [one_sample('{node="node-a"}', 87.5), one_sample('{node="node-b"}', 50)])
+# 지표가 없으면 0%가 아니라 빈 결과여야 Grafana가 No Data로 구분합니다.
+fixture("node-requests-cpu", [], [])
+fixture("node-requests-memory", [], [])
 
 rollout = {**ksm, "namespace": "vetcore-prod", "rollout": "vetcore-was"}
 rollout_labels = '{namespace="vetcore-prod",rollout="vetcore-was"}'

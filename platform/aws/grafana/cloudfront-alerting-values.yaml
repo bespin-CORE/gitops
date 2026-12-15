@@ -420,10 +420,19 @@ alerting:
                       reducer:
                         type: last
                       type: query
+          # 노드 CPU·메모리 "실제 사용률" 알림 2개 (node-exporter 지표).
+          # - request/allocatable로 판정하지 않는 이유: c6i.large 노드당 WAS 2개를 일부러 채우므로(#57)
+          #   request 90% 초과가 정상 상태에 가깝습니다. 자리가 모자란 경우는 Pending 파드 알림이 잡습니다.
+          # - node-exporter 지표에는 node 라벨이 없어 node_uname_info의 nodename을 node로 옮깁니다.
+          #   Slack 템플릿이 이 라벨을 "대상"으로 표시합니다.
+          # - label_replace의 "$1"은 Grafana 프로비저닝이 환경변수로 치환하므로 label_join을 씁니다.
+          # - UID의 "requests"는 이전 기준의 이름이지만 그대로 둡니다. UID를 바꾸면 DB가 유지되는 환경에서
+          #   옛 규칙이 남아 계속 발화할 수 있어 deleteRules가 따로 필요합니다.
           - uid: vetcore-node-requests-cpu-gitops
-            title: VetCore 운영 EKS 노드 CPU request
+            title: VetCore 운영 EKS 노드 CPU 사용률
             condition: C
-            for: 5m
+            # 배포·스케일아웃 직후의 짧은 CPU 급등은 정상이므로 10분 지속될 때만 알립니다.
+            for: 10m
             isPaused: false
             noDataState: NoData
             execErrState: Error
@@ -434,9 +443,9 @@ alerting:
               severity: warning
               service: eks
             annotations:
-              summary: 노드의 일반 컨테이너 CPU request 합계가 노드 allocatable의 90%를 초과했습니다.
+              summary: 노드의 실제 CPU 사용률이 80%를 10분간 초과했습니다.
               metric_value: '{{ `{{ with $values.A }}{{ printf "%.2f%%" .Value }}{{ else }}데이터 없음{{ end }}` }}'
-              first_check: 노드별 파드 CPU request 합계와 KEDA 확장 상태, NodePool limits 여유를 확인합니다.
+              first_check: kubectl top pod -A --sort-by=cpu 상위 파드 중 해당 노드(kubectl describe node)에 있는 파드를 찾고, KEDA 확장 상태와 NodePool limits 여유를 확인합니다.
               owner: "<@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
@@ -449,12 +458,13 @@ alerting:
                   datasource:
                     type: prometheus
                     uid: '{{ .Values.env.VETCORE_VM_DATASOURCE_UID }}'
+                  # 코어별 idle 비율을 노드 단위로 평균 낸 뒤 1에서 빼므로 코어 수와 관계없이 0~100%입니다.
+                  # rate의 [5m]은 평가 시각에서 거꾸로 세므로 instant 쿼리의 relativeTimeRange(60초)에 잘리지 않습니다.
                   expr: |-
-                    100 * sum by (node) (
-                      max by (node, namespace, pod, uid, container) (kube_pod_container_resource_requests{job="kube-state-metrics",resource="cpu",unit="core",node!=""})
-                      and on (namespace, pod, uid)
-                      (max by (namespace, pod, uid) (kube_pod_status_phase{job="kube-state-metrics",phase=~"Pending|Running|Unknown"}) == 1)
-                    ) / (max by (node) (kube_node_status_allocatable{job="kube-state-metrics",resource="cpu",unit="core"}) > 0)
+                    100 * max by (node) (label_join(
+                      (1 - avg by (instance) (rate(node_cpu_seconds_total{job="node-exporter",mode="idle"}[5m])))
+                      * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info{job="node-exporter"}),
+                      "node", "", "nodename"))
                   instant: true
                   range: false
               - refId: C
@@ -473,7 +483,7 @@ alerting:
                     - evaluator:
                         type: gt
                         params:
-                          - 90
+                          - 80
                       operator:
                         type: and
                       query:
@@ -483,8 +493,9 @@ alerting:
                         type: last
                       type: query
           - uid: vetcore-node-requests-memory-gitops
-            title: VetCore 운영 EKS 노드 메모리 request
+            title: VetCore 운영 EKS 노드 메모리 사용률
             condition: C
+            # 메모리는 부족하면 OOMKilled·파드 축출로 바로 이어지므로 CPU보다 짧은 5분만 기다립니다.
             for: 5m
             isPaused: false
             noDataState: NoData
@@ -496,9 +507,9 @@ alerting:
               severity: warning
               service: eks
             annotations:
-              summary: 노드의 일반 컨테이너 메모리 request 합계가 노드 allocatable의 90%를 초과했습니다.
+              summary: 노드의 실제 메모리 사용률이 85%를 5분간 초과했습니다.
               metric_value: '{{ `{{ with $values.A }}{{ printf "%.2f%%" .Value }}{{ else }}데이터 없음{{ end }}` }}'
-              first_check: 노드별 파드 메모리 request 합계와 KEDA 확장 상태, NodePool limits 여유를 확인합니다.
+              first_check: kubectl top pod -A --sort-by=memory 상위 파드 중 해당 노드(kubectl describe node)에 있는 파드를 찾고, KEDA 확장 상태와 NodePool limits 여유를 확인합니다.
               owner: "<@U0CQV5JKV18> (Web·K8s) · #vetcore-alerts-warning 스레드"
             data:
               - refId: A
@@ -511,12 +522,12 @@ alerting:
                   datasource:
                     type: prometheus
                     uid: '{{ .Values.env.VETCORE_VM_DATASOURCE_UID }}'
+                  # MemAvailable은 회수 가능한 페이지 캐시를 여유로 보므로 MemFree보다 실제 부족 상태에 가깝습니다.
                   expr: |-
-                    100 * sum by (node) (
-                      max by (node, namespace, pod, uid, container) (kube_pod_container_resource_requests{job="kube-state-metrics",resource="memory",unit="byte",node!=""})
-                      and on (namespace, pod, uid)
-                      (max by (namespace, pod, uid) (kube_pod_status_phase{job="kube-state-metrics",phase=~"Pending|Running|Unknown"}) == 1)
-                    ) / (max by (node) (kube_node_status_allocatable{job="kube-state-metrics",resource="memory",unit="byte"}) > 0)
+                    100 * max by (node) (label_join(
+                      (1 - max by (instance) (node_memory_MemAvailable_bytes{job="node-exporter"}) / max by (instance) (node_memory_MemTotal_bytes{job="node-exporter"}))
+                      * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info{job="node-exporter"}),
+                      "node", "", "nodename"))
                   instant: true
                   range: false
               - refId: C
@@ -535,7 +546,7 @@ alerting:
                     - evaluator:
                         type: gt
                         params:
-                          - 90
+                          - 85
                       operator:
                         type: and
                       query:
