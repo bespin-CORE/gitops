@@ -2,7 +2,8 @@
 # Chart: prometheus-community/kube-prometheus-stack (Agent 모드 + VictoriaMetrics remote_write)
 # 설치 예시:
 #   helm upgrade --install prometheus-agent prometheus-community/kube-prometheus-stack \
-#     -n monitoring --create-namespace -f platform/aws/prometheus-agent/values.yaml
+#     -n monitoring --create-namespace -f platform/aws/prometheus-agent/values.yaml \
+#     -f platform/aws/prometheus-agent/rollout-alerting-values.yaml
 # 참고:
 # - overlays/aws-prod/podmonitor-{web,was}.yaml의 labels.release(<PROMETHEUS_AGENT_RELEASE>)와 일치해야 수집됨
 # - Grafana와 Alertmanager는 별도 스택(grafana / vmalert) 사용을 위해 비활성화

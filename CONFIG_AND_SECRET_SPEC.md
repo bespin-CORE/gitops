@@ -52,6 +52,7 @@
 | **ElastiCache Valkey** | `vetcore/prod/redis` | *(미사용 — `memory` 모드)* | `vetcore-redis` | `VALKEY_HOST`, `VALKEY_PORT`, `VALKEY_PASSWORD`, `VALKEY_SSL_ENABLED` *(AWS `mysql` 프로필 기본 `true`)*, `VALKEY_TIMEOUT` *(선택, 기본 `2s`)* |
 | **DB Exporter 읽기** | `vetcore/prod/db/exporter` | *(미사용)* | `vetcore-db-exporter` | `host`, `port`, `username`, `password` (ESO 템플릿으로 `.my.cnf` 생성·마운트, `v0.15+` 대응) |
 | **Grafana 관리자** | `vetcore/prod/grafana` | *(미사용)* | `vetcore-grafana-admin` | `admin-user`, `admin-password` (`GF_USERS_ALLOW_SIGN_UP=false`, 개인 `Viewer` 계정 분리) |
+| **Grafana 알림 Slack 웹훅** | `vetcore/prod/grafana` *(관리자 계정과 같은 시크릿)* | *(미사용)* | `vetcore-grafana-cloudfront-slack` | `slack-critical-webhook-url`, `slack-warning-webhook-url` (하나라도 없으면 `bootstrap-monitoring.sh`가 Grafana 설치 전에 중단) |
 | **백업 덤프 계정** | *(미사용 — RDS 덤프는 `vetcore/prod/db/repl`로 통합)* | `vetcore-prod-db-dump` | `vetcore-db-dump` | `mysqldump` 전용 계정 (`④` 파트 스펙) |
 | **DMS 복제·최종 덤프 계정** | `vetcore/prod/db/repl` | *(DMS 연결 프로필 직접)* | *(K8s 주입 불필요)* | RDS Binlog 복제 + 전환 후 RDS 최종 덤프 공용 계정 (`④` 파트 스펙) |
 
